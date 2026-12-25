@@ -4,6 +4,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-25
+
+### Fixed
+- Leaving a game led to Android's home screen: the menu had closed when the game started.
+  Now it stays under the game, and you are back in the list. A game left with Home and
+  closed later does not bring the menu up over another app.
+
 ## [1.0.0] — 2026-12-25
 
 The games part of [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit) 1.5.0 as a project of its own.

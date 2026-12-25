@@ -9,6 +9,9 @@
 #   play asis GAME                             start it with the settings it has
 #   open                                       "yes" when a game is open (perhaps behind other windows)
 #   back | close                               show the game that is open | close it
+#   wait                                       until the open game is left. "menu": it ended on the screen (Termux is
+#                                              brought back), or Termux is on the screen; "away": it ended in the
+#                                              background, and whoever went on to another app stays there
 #   undo                                       every game gets back the settings it had before the first change here
 #
 # GAME is the name of its folder. Needs unzip and jq (Termux packages).
@@ -19,6 +22,7 @@ STATE=${J2ME_STATE:-/data/adb/j2me-menu/state}   # previous settings, sizes foun
 # The path under which the emulator sees its own files.
 SEEN=/storage/emulated/0/Android/data/$P/files
 SYS=${J2ME_SYS:-/system/bin}   # am and pidof: Termux has others under the same names
+PROC=${J2ME_PROC:-/proc}
 [ -d /data/data/com.termux/files/usr/bin ] && PATH=/data/data/com.termux/files/usr/bin:/system/bin
 export PATH LC_ALL=C
 unset LD_PRELOAD LD_LIBRARY_PATH
@@ -219,6 +223,41 @@ play() {
   i=0; until is_open; do i=$((i+1)); [ $i -le 10 ] || { echo "the game did not start"; return 1; }; sleep 1; done
 }
 
+# shown PID — its window is on the screen: Android gives such a process the score 0.
+shown() { a=''; { read -r a < "$PROC/$1/oom_score_adj"; } 2>/dev/null; [ "$a" = 0 ]; }
+
+termux_shown() { t=$("$SYS/pidof" com.termux) && shown "${t%% *}"; }
+
+home_shown() {
+  h=$("$SYS/cmd" package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1)
+  case $h in */*) "$SYS/dumpsys" window | grep mCurrentFocus | grep -qF " ${h%%/*}/";; *) return 1;; esac
+}
+
+# Looks twice a second, with next to no work for the processor: the game needs it.
+wait_game() {
+  seen=no; off=0   # was the game on the screen; for how many looks it has not been since
+  while p=$("$SYS/pidof" $P:midlet); do
+    p=${p%% *}
+    while [ -e "$PROC/$p" ]; do
+      if shown "$p"; then seen=yes; off=0; else off=$((off+1)); fi
+      # A game needs a moment to appear, and one that ends is off the screen a moment before its process is gone.
+      if [ $off -ge 20 ] || { [ $seen = yes ] && [ $off -ge 3 ]; }; then
+        termux_shown && { echo menu; return; }
+      fi
+      sleep 0.5
+    done
+    sleep 0.5   # a game may start another one in its place
+  done
+  # Termux is right under the game and comes up by itself; so it does when the game never showed itself.
+  termux_shown && { echo menu; return; }
+  # A game opened again from the recent apps leaves the home screen behind: Termux is called over that, never over
+  # another app. A look earlier the game was still there; if not, the owner had left it. (A game that ends within
+  # half a second after Home looks the same as one that was left: the menu comes up then.)
+  [ $off -le 1 ] && home_shown || { echo away; return; }
+  "$SYS/am" start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
+  echo menu
+}
+
 undo_games() {
   ready
   "$SYS/am" force-stop $P
@@ -262,6 +301,7 @@ case $cmd in
   open) is_open && echo yes;;
   close) "$SYS/am" force-stop $P;;
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
+  wait) wait_game;;
   undo) undo;;
-  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | undo";;
+  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | wait | undo";;
 esac
