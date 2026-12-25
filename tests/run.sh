@@ -55,11 +55,18 @@ cat > "$W/bin/am" <<'C'
 echo "$*" >> "$W/am"
 C
 chmod +x "$W/bin/"*
+printf '#!/bin/sh\necho priority=0; echo home.app/.Main\n' > "$W/bin/cmd"
+cat > "$W/bin/dumpsys" <<'C'
+#!/bin/sh
+cat "$W/front"
+C
+chmod +x "$W/bin/"*
 # left PLAN... — what `wait` says, and how many times it called Termux
-left() { printf '%s\n' "$@" > "$W/plan"; : > "$W/am"; PATH=$W/bin:$PATH sleep; echo "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh wait) $(grep -c TermuxActivity "$W/am")"; }
+left() { printf '%s\n' "$@" > "$W/plan"; : > "$W/am"; echo "mCurrentFocus=Window{1 u0 ${FRONT:-home.app/.Main}}" > "$W/front"; PATH=$W/bin:$PATH sleep; echo "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh wait) $(grep -c TermuxActivity "$W/am")"; }
 is "wait: the game ended on the screen" "$(left '900 0' '0 200' '0 200' '- 0' '- 0')" "menu 0"
 is "wait: its window went a moment before it" "$(left '0 200' '700 0' '- 0' '- 0')" "menu 0"
 is "wait: Termux did not come up by itself" "$(left '0 200' '0 200' '- 200' '- 200')" "menu 1"
+is "wait: ended at once, another app is on the screen" "$(FRONT=other.app/.Main left '0 200' '700 200' '- 200' '- 200')" "away 0"
 is "wait: the game never showed itself" "$(left '900 0' '900 0' '900 0' '900 0' '900 0' '900 0' '- 0' '- 0')" "menu 0"
 is "wait: left with Home, ended at once" "$(left '0 200' '700 200' '700 200' '- 200' '- 200')" "away 0"
 is "wait: left with Home, ended later" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '- 200' '- 200')" "away 0"

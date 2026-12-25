@@ -228,6 +228,11 @@ shown() { a=''; { read -r a < "$PROC/$1/oom_score_adj"; } 2>/dev/null; [ "$a" = 
 
 termux_shown() { t=$("$SYS/pidof" com.termux) && shown "${t%% *}"; }
 
+home_shown() {
+  h=$("$SYS/cmd" package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1)
+  case $h in */*) "$SYS/dumpsys" window | grep mCurrentFocus | grep -qF " ${h%%/*}/";; *) return 1;; esac
+}
+
 # Looks twice a second, with next to no work for the processor: the game needs it.
 wait_game() {
   seen=no; off=0   # was the game on the screen; for how many looks it has not been since
@@ -245,8 +250,10 @@ wait_game() {
   done
   # Termux is right under the game and comes up by itself; so it does when the game never showed itself.
   termux_shown && { echo menu; return; }
-  # Not there: it is called only if the game was on the screen a look ago. Longer than that, the owner had left it.
-  [ $off -le 1 ] || { echo away; return; }
+  # A game opened again from the recent apps leaves the home screen behind: Termux is called over that, never over
+  # another app. A look earlier the game was still there; if not, the owner had left it. (A game that ends within
+  # half a second after Home looks the same as one that was left: the menu comes up then.)
+  [ $off -le 1 ] && home_shown || { echo away; return; }
   "$SYS/am" start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
   echo menu
 }
