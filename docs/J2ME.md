@@ -30,6 +30,27 @@ difference of a few per cent means nothing.
 
 Not measured: battery life.
 
+## Keys and pace
+
+2026-12-25, 30 presses each. The time runs from the key's event in the kernel to the first
+changed frame in a screen recording. The display comes on top, and the keypad's own filter
+against double presses: about 32 ms by the device tree, not measured. The list of 1.0.1 was
+not measured.
+
+| Where | Median | 9 of 10 within | Slowest |
+|---|---|---|---|
+| Stalker 2D, choosing a letter, limit 30 | 38 ms | 49 ms | 51 ms |
+| List of games | 57 ms | 68 ms | 91 ms |
+| The same list when it started a program (`stty`) for every key | 74 ms | 118 ms | 131 ms |
+
+Need for Speed Shift, 24 s of a race: 24.5 frames per second, half of the frames 33 ms
+apart, 40% 50 ms, 1.3% longer (88 ms at most). The phone was cool (28 °C). MediaTek's frame
+governor (FPSGO) had set itself a target of 23 frames for the game and kept the processor
+at 0.8–1.1 GHz of 1.8–2.0 most of the time. Whether the race is smoother without it was not
+tried: more speed would cost heat and charge.
+
+The watcher of the games mode takes 2–2.5% of one core of eight, in the list and in a game.
+
 ## Neoclassic mode
 
 Neoclassic (`scripts/games.sh set --neo --apply` for all games) adds a smoother picture on top of the
@@ -142,8 +163,9 @@ What to know about builds and keys:
 - A build "by jonny" of Mortal Kombat 3 crashed at the start, the plain 4.3.75
   one works. A Russian Galaxy on Fire 2 had no `MIDlet-Name` in its manifest and
   did not install. If a game fails, try another build before other settings.
-- After a crash the emulator offers to send a report, and shows it again over
-  the next game too. Press Cancel once.
+- After a crash the emulator (ACRA) offers to send a report, and shows it again over
+  the next game too. The installer switches that window off together with the two services
+  that send: with the window alone off, the report would go out unasked.
 - Gangstar 2 takes the digit 5 at «Press any key», not the centre key.
 - Contr Terrorism 3D, episodes 2 and 3, have a Bluetooth mode. Episode 3 asks for
   access to nearby devices at the start and closes if you refuse; the first

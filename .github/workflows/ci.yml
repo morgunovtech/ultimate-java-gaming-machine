@@ -29,6 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck scripts
-        run: shellcheck install.sh uninstall.sh scripts/games.sh scripts/j2me-menu scripts/j2me-set.sh scripts/j2me-saves.sh tests/run.sh
+        run: shellcheck install.sh uninstall.sh scripts/games.sh scripts/j2me-menu scripts/j2me-set.sh scripts/j2me-saves.sh scripts/j2me-mode.sh tests/run.sh
       - name: tests without a phone
         run: tests/run.sh
