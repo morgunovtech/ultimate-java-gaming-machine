@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Private repos on the free plan get no GitHub secret scanning; this job
+  # fills the gap for every project made from the template.
+  # The scan every morgunovtech repository runs, written once in morgunovtech/ci:
+  # checkout with history, then gitleaks over the commits of the push or the PR.
+  secrets:
+    name: secrets
+    # gitleaks lists the PR's commits through the API; the default token
+    # cannot read pull requests.
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: morgunovtech/ci/secrets@e15f22a8588b366f3458bcd79165a8dc7839ef50 # v0.3.1
+
+  # Add the project's own checks here; give each job `permissions: contents: read`
+  # and pin every action by commit, with the tag in a comment (Dependabot keeps
+  # the pin current). Ready-made layouts to copy from:
+  #   Python bot (ruff, pytest, pip-audit, docker build) — Tofs_DevOps_bot/.github/workflows/ci.yml
+  #   Static site / Pages Functions — about-me-page/.github/workflows/ci.yml
+  #   Vite + TS app with browser smoke — FoundYou/.github/workflows/ci.yml
+  #   Node + node:test + npm audit — good-pass/.github/workflows/ci.yml
