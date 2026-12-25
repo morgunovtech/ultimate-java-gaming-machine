@@ -16,17 +16,18 @@ for g in old new; do
 done
 mkdir -p "$J2ME_FILES/configs/old" "$J2ME_FILES/templates/QinQVGA"
 jq '.ScreenWidth = 111' config/j2me-templates/QinQVGA/config.json > "$J2ME_FILES/configs/old/config.json"
-cp config/j2me-templates/QinQVGA/config.json "$J2ME_FILES/templates/QinQVGA/"; mkdir -p "$T/state"; echo QinQVGA > "$T/state/profiles"
+cp config/j2me-templates/QinQVGA/config.json "$J2ME_FILES/templates/QinQVGA/"; mkdir -p "$J2ME_FILES/templates/Qin128x160" "$J2ME_FILES/configs/broken" "$J2ME_FILES/converted/broken"; echo "{}" > "$J2ME_FILES/templates/Qin128x160/config.json"
+: > "$J2ME_FILES/configs/broken/config.json"; echo x > "$J2ME_FILES/converted/broken/res.jar"
 echo save > "$J2ME_FILES/data/old/rms"; echo mine > "$J2ME_FILES/shaders/mine.fsh"
 before=$(jq -cS . "$J2ME_FILES/configs/old/config.json")
-sh scripts/j2me-set.sh set --neo --apply > "$T/out" || cat "$T/out"
+sh scripts/j2me-set.sh set --neo --apply > "$T/out" && { echo "FAIL  a broken settings file was not reported"; F=1; }
 is "settings changed" "$(jq -r '"\(.ScreenWidth) \(.Shader.fragment)"' "$J2ME_FILES/configs/old/config.json")" "176 qin-smooth.fsh"
 sh scripts/j2me-set.sh set --classic --apply > /dev/null; sh scripts/j2me-set.sh set --neo --apply > /dev/null
 sh scripts/j2me-set.sh undo > "$T/out" || { cat "$T/out"; F=1; }
 is "undo: the first settings are back" "$(jq -cS . "$J2ME_FILES/configs/old/config.json")" "$before"
 is "undo: a game without earlier settings keeps its own, without our filter" "$(jq -r '"\(.ScreenWidth) \(.Shader)"' "$J2ME_FILES/configs/new/config.json")" "176 null"
 is "undo: only the owner's filter is left" "$(ls "$J2ME_FILES/shaders")" mine.fsh
-is "undo: our profile is gone" "$(ls "$J2ME_FILES/templates")" ""
+is "undo: our profile is gone, the changed one stays" "$(ls "$J2ME_FILES/templates")" Qin128x160
 is "undo: saves are not touched" "$(cat "$J2ME_FILES/data/old/rms")" save
 is "undo: an archive of the settings" "$(tar -tzf "$T"/sd/Documents/j2me-settings-*.tar.gz | grep -c 'configs/old/config.json$')" 1
 

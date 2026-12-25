@@ -236,16 +236,16 @@ undo() {
     # The names are dates: the first one is the oldest.
     set -- "$STATE/previous/$g"/*.json; was=$c; [ ! -f "$1" ] || was=$1
     # The filters are about to go, so no settings may name them.
-    jq -c 'if (.Shader.fragment // "") | startswith("qin-") then del(.Shader) else . end' "$was" > "$T/new" 2>/dev/null && [ -s "$T/new" ] || { bad "$g — settings not understood, left as is"; continue; }
+    jq -c 'if (.Shader.fragment // "") | startswith("qin-") then del(.Shader) else . end' "$was" > "$T/new" 2>/dev/null && [ -s "$T/new" ] || { echo "  note  $g — settings not understood, left as they are"; continue; }
     cmp -s "$T/new" "$c" && continue
     cp "$T/new" "$c.new" && mine "$c.new" && mv "$c.new" "$c" && ok "$g: settings as before" || bad "$g — not written"
   done 3< "$T/list"
   for s in "$HERE"/config/j2me-shaders/*; do rm -f "$F/shaders/${s##*/}"; done
-  # Only the profiles that were added by the installer and not changed since.
-  [ ! -f "$STATE/profiles" ] || while IFS= read -r t; do
-    case $t in Qin*[!A-Za-z0-9]*|'') continue;; Qin*) ;; *) continue;; esac
-    ! cmp -s "$HERE/config/j2me-templates/$t/config.json" "$F/templates/$t/config.json" || { rm -f "$F/templates/$t/config.json"; rmdir "$F/templates/$t"; ok "profile $t is gone"; }
-  done < "$STATE/profiles"
+  # A profile that differs from ours carries the owner's changes.
+  for t in "$HERE"/config/j2me-templates/*; do
+    p="$F/templates/${t##*/}"
+    ! cmp -s "$t/config.json" "$p/config.json" || { rm -f "$p/config.json"; rmdir "$p" 2>/dev/null; ok "profile ${t##*/} is gone"; }
+  done
   [ "$FAIL" = 0 ]
 }
 

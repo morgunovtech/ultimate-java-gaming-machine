@@ -6,13 +6,12 @@
    `Documents/j2me-settings-<date>.tar.gz`;
 2. gives every game the settings it had before the first change, without our filters. A
    game first set up by the menu keeps its settings;
-3. removes the filters `shaders/qin*`, and the profiles the installer added if you did not
-   change them;
+3. removes the filters `shaders/qin*`, and the four profiles, if you did not change them;
 4. stops and removes the copies of saves. Those made stay in `Documents/j2me-saves`;
 5. removes the menu, and the start screen with its settings of Termux and rotation,
    unless [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit) still uses it.
 
-It needs root and `jq` in Termux, so do not remove Termux first. J2ME Loader, games and
+Without root it removes the profiles only. With root it needs `jq` in Termux, so do not remove Termux first. J2ME Loader, games and
 saves stay. **Removing J2ME Loader deletes your games and saves**: copy them first
 (`scripts/games.sh backup`).
 

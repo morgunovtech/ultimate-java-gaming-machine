@@ -76,6 +76,8 @@ EOF
 set_games() {
   args=''; for a in "$@"; do case $a in --neo|--classic|--apply) args="$args $a";; *) echo "set: --neo, --classic, --apply; not '$a'"; exit 1;; esac; done
   case $args in *--apply*) echo "== settings of the games (APPLY)";; *) echo "== settings of the games (dry-run; add --apply)";; esac
+  # Up to 1.5.0 the menu asked this script to hold the screen upright; the new one does not.
+  [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || { bad "the menu on the phone is from an older release: run ./install.sh first"; return; }
   send_set || return
   # "end CODE" proves the phone answered to the last: a lost connection must not look like success.
   echo "sh /data/adb/j2me-menu/scripts/j2me-set.sh set$args </dev/null; echo end \$?" | root > "$TMP/out"
@@ -119,7 +121,6 @@ profiles() {
   done
   [ -z "$new" ] || [ "$ROOTED" = 0 ] || root <<EOF
 cd /data/media/0/Android/data/ru.playsoftware.j2meloader/files/templates && for t in$new; do chown -R $own \$t; chmod 2770 \$t; chmod 660 \$t/config.json; done; chown $own .; chmod 2770 .
-mkdir -p /data/adb/j2me-menu/state && printf '%s\n'$new >> /data/adb/j2me-menu/state/profiles
 EOF
 }
 
@@ -156,7 +157,7 @@ install() {
   [ "$ROOTED" = 0 ] || app com.termux "$SHARED/config/apps.tsv"
   profiles
   if [ "$ROOTED" = 1 ] && ready_termux; then
-    packages dialog jq unzip && base_install && menu && saves install && { [ $START = 0 ] || start_install; }
+    packages dialog jq unzip && base_install && menu && saves install && { [ $START = 0 ] || start_install games; }
     remember
     termux_root
   elif [ "$ROOTED" = 0 ]; then
@@ -170,24 +171,40 @@ install() {
 
 uninstall() {
   echo "== uninstall"; find_root
-  if [ "$ROOTED" = 1 ]; then
-    # The settings of the games first, while jq of Termux is still there.
+  may_remove || { finish; return; }
+  if [ "$ROOTED" = 0 ]; then
+    # Without root there were only profiles. One that differs from ours carries the owner's changes.
+    for t in $PROFILES; do
+      adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json" || continue
+      adb shell "rm $J/templates/$t/config.json && rmdir $J/templates/$t" </dev/null && ok "profile $t is gone" || bad "profile $t"
+    done
+    finish; return
+  fi
+  if [ "$(echo '[ ! -d /data/adb/j2me-menu ] || echo there' | root)" = there ]; then
+    # The settings of the games first, while jq of Termux is still there, and by the script of this release.
+    send_set || { finish; return; }
     got=$(root <<'EOF'
-[ ! -f /data/adb/j2me-menu/scripts/j2me-set.sh ] || sh /data/adb/j2me-menu/scripts/j2me-set.sh undo </dev/null || { echo failed; exit 1; }
-[ ! -f /data/adb/service.d/j2me-saves.sh ] || pkill -f /data/adb/service.d/j2me-saves.sh
-rm -f /data/adb/service.d/j2me-saves.sh
-# Saves set aside by a restore that was cut off are not ours to remove.
-ls -d /data/adb/j2me-saves/*/ >/dev/null 2>&1 && echo "  note  left: /data/adb/j2me-saves has saved games of an unfinished restore" || rm -rf /data/adb/j2me-saves
+sh /data/adb/j2me-menu/scripts/j2me-set.sh undo </dev/null || { echo failed; exit 1; }
 rm -rf /data/adb/j2me-menu; [ -e /data/adb/j2me-menu ] || echo gone
 EOF
 )
     printf '%s\n' "$got" | grep -v '^gone$'
-    [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "settings script and automatic copies are gone; the copies stay in Documents/j2me-saves" || { bad "stopped: nothing else was taken off"; finish; return; }
-  else bad "without root the settings of the games cannot be put back: allow Shell in Magisk and run this again"; finish; return; fi
+    [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "settings of the games as before" || { bad "stopped: the menu and the copies of saves are still there"; finish; return; }
+  fi
+  got=$(root <<'EOF'
+R=/data/adb/service.d/j2me-saves.sh
+pkill -f $R; rm -f $R
+# Saves set aside by a restore that was cut off are not ours to remove.
+if ls -d /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/* >/dev/null 2>&1; then echo "  note  left: /data/adb/j2me-saves has saved games of an unfinished restore"; else rm -rf /data/adb/j2me-saves; fi
+[ -e $R ] || echo gone
+EOF
+)
+  printf '%s\n' "$got" | grep -v '^gone$'
+  [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "automatic copies are off; those made stay in Documents/j2me-saves" || bad "automatic copies: $got"
   if [ -n "$(version_of com.termux)" ]; then
     [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
-    base_remove qt
   fi
+  base_remove games qt
   echo "  J2ME Loader stays with your games and saves: removing it would remove them too."
   finish
 }
@@ -225,6 +242,6 @@ case "${1:-}" in
   set) preflight; shift; set_games "$@"; finish;;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
-  start) preflight; find_root; start "${2:-}"; finish;;
+  start) preflight; find_root; start games "${2:-}"; finish;;
   *) sed -n '2,14p' scripts/games.sh; exit 1;;
 esac
