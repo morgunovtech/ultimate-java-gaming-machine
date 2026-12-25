@@ -179,8 +179,10 @@ install() {
 # profiles_off — one that differs from ours carries the owner's changes, and stays.
 profiles_off() {
   for t in $PROFILES; do
+    # config.new is what a run that was cut off left; a folder with nothing else goes with it.
+    adb shell "[ ! -e $J/templates/$t/config.new ] || { rm $J/templates/$t/config.new; rmdir $J/templates/$t; }" </dev/null >/dev/null 2>&1
     adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json" || continue
-    adb shell "rm $J/templates/$t/config.json && rm -f $J/templates/$t/config.new && rmdir $J/templates/$t" </dev/null && ok "profile $t is gone" || bad "profile $t"
+    adb shell "rm $J/templates/$t/config.json && rmdir $J/templates/$t" </dev/null && ok "profile $t is gone" || bad "profile $t"
   done
 }
 
@@ -257,6 +259,6 @@ case "${1:-}" in
   set) preflight; shift; set_games "$@"; finish;;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
-  start) preflight; find_root; ! menu_is_new || start games "${2:-}"; finish;;
+  start) preflight; find_root; [ "${2:-}" = install ] && ! menu_is_new || start games "${2:-}"; finish;;
   *) sed -n '2,14p' scripts/games.sh; exit 1;;
 esac

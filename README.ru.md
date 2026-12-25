@@ -115,7 +115,7 @@ git clone https://github.com/morgunovtech/ultimate-java-gaming-machine && ultima
 ## С компьютера
 
 ```sh
-scripts/games.sh check                 # только читает: всё ли на месте?
+scripts/games.sh check                 # только читает: на месте ли приложения, профили и меню? (копии сохранений: games.sh saves)
 scripts/games.sh backup                # настройки и сохранения в backup/<дата>/ (в .gitignore)
 scripts/games.sh set [--neo] [--apply] # настройки сразу всех игр (dry-run без --apply); --classic снимает фильтры
 scripts/games.sh saves                 # список копий; saves now | saves restore ФАЙЛ [ИГРА]

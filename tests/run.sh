@@ -32,8 +32,10 @@ is "undo: saves are not touched" "$(cat "$J2ME_FILES/data/old/rms")" save
 is "undo: an archive of the settings" "$(tar -tzf "$T"/sd/Documents/j2me-settings-*.tar.gz | grep -c 'configs/old/config.json$')" 1
 
 # --- undo when no game has settings yet: filters and profiles go all the same
-E=$T/empty; mkdir -p "$E/shaders" "$E/templates"; cp config/j2me-shaders/* "$E/shaders/"; cp -R config/j2me-templates/* "$E/templates/"
+E=$T/empty/Android/data/x/files; mkdir -p "$E/shaders" "$E/templates"; cp config/j2me-shaders/* "$E/shaders/"; cp -R config/j2me-templates/* "$E/templates/"
 J2ME_FILES=$E sh scripts/j2me-set.sh undo > /dev/null; is "undo without settings of games" "$? $(find "$E" -type f | wc -l | tr -d ' ')" "0 0"
+
+J2ME_FILES=$T/closed/Android/data/x/files sh scripts/j2me-set.sh undo > /dev/null 2>&1; is "undo: a closed storage is a failure" "$?" 1
 
 # --- saves: restore into an emulator that has saved nothing yet, then over saves that are there
 M=$T/media; X=$M/Android/data/ru.playsoftware.j2meloader/files; mkdir -p "$X" "$M/Documents/j2me-saves" "$T/a/data/game" "$T/sbin"

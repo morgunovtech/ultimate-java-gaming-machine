@@ -115,7 +115,7 @@ soft key** = back, **CALL** = the emulator's menu, digits, `*` and `#` as they a
 ## From the computer
 
 ```sh
-scripts/games.sh check                 # read-only: is everything in place?
+scripts/games.sh check                 # read-only: are the apps, profiles and menus in place? (copies of saves: games.sh saves)
 scripts/games.sh backup                # settings and saved games into backup/<date>/ (git-ignored)
 scripts/games.sh set [--neo] [--apply] # settings of every game at once (dry-run unless --apply); --classic takes the filters off
 scripts/games.sh saves                 # list the copies; saves now | saves restore FILE [GAME]

@@ -242,6 +242,8 @@ undo_games() {
 # undo — for uninstalling. Today's settings, and those that were replaced, go into an archive in Documents first.
 undo() {
   APPLY=1; MODE=classic
+  # Until the first unlock after a reboot the storage is closed: that is not "no settings".
+  [ -d "${F%/data/*}" ] || die "the phone's storage is closed: unlock the phone and run this again"
   if [ -d "$F/configs" ]; then undo_games; else echo "  no settings of games to put back"; fi
   for s in "$HERE"/config/j2me-shaders/*; do rm -f "$F/shaders/${s##*/}"; done
   # A profile that differs from ours carries the owner's changes.
