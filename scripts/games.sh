@@ -163,7 +163,6 @@ install() {
   profiles
   if [ "$ROOTED" = 1 ] && ready_termux; then
     packages dialog jq unzip && base_install && menu && saves install && { [ $START = 0 ] || start_install games; }
-    remember
     termux_root
   elif [ "$ROOTED" = 0 ]; then
     note "without root: J2ME Loader and the profiles only. The menu, settings by themselves and copies of saves need Magisk"
