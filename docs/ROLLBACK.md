@@ -12,8 +12,8 @@
    unless [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit) still uses it.
 
 Without root it removes the profiles only. With root it needs `jq` in Termux, so do not remove Termux first. J2ME Loader, games and
-saves stay. **Removing J2ME Loader deletes your games and saves**: copy them first
-(`scripts/games.sh backup`).
+saves stay. **Removing J2ME Loader deletes your games and saves.** `scripts/games.sh backup`
+copies saves and settings, not the games: keep your `.jar` files yourself.
 
 ## By hand
 

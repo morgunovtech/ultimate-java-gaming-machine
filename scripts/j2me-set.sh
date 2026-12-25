@@ -219,10 +219,7 @@ play() {
   i=0; until is_open; do i=$((i+1)); [ $i -le 10 ] || { echo "the game did not start"; return 1; }; sleep 1; done
 }
 
-# undo — for uninstalling. Today's settings, and those that were replaced, go into an archive in Documents first.
-undo() {
-  APPLY=1; MODE=classic
-  [ -d "$F/configs" ] || { echo "  no settings of games to put back"; return 0; }
+undo_games() {
   ready
   "$SYS/am" force-stop $P
   D=${F%/Android/data/*}/Documents; a="j2me-settings-$(date +%Y-%m-%d_%H%M%S).tar.gz"
@@ -240,6 +237,12 @@ undo() {
     cmp -s "$T/new" "$c" && continue
     cp "$T/new" "$c.new" && mine "$c.new" && mv "$c.new" "$c" && ok "$g: settings as before" || bad "$g — not written"
   done 3< "$T/list"
+}
+
+# undo — for uninstalling. Today's settings, and those that were replaced, go into an archive in Documents first.
+undo() {
+  APPLY=1; MODE=classic
+  if [ -d "$F/configs" ]; then undo_games; else echo "  no settings of games to put back"; fi
   for s in "$HERE"/config/j2me-shaders/*; do rm -f "$F/shaders/${s##*/}"; done
   # A profile that differs from ours carries the owner's changes.
   for t in "$HERE"/config/j2me-templates/*; do

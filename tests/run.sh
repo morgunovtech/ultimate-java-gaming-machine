@@ -31,6 +31,19 @@ is "undo: our profile is gone, the changed one stays" "$(ls "$J2ME_FILES/templat
 is "undo: saves are not touched" "$(cat "$J2ME_FILES/data/old/rms")" save
 is "undo: an archive of the settings" "$(tar -tzf "$T"/sd/Documents/j2me-settings-*.tar.gz | grep -c 'configs/old/config.json$')" 1
 
+# --- undo when no game has settings yet: filters and profiles go all the same
+E=$T/empty; mkdir -p "$E/shaders" "$E/templates"; cp config/j2me-shaders/* "$E/shaders/"; cp -R config/j2me-templates/* "$E/templates/"
+J2ME_FILES=$E sh scripts/j2me-set.sh undo > /dev/null; is "undo without settings of games" "$? $(find "$E" -type f | wc -l | tr -d ' ')" "0 0"
+
+# --- saves: restore into an emulator that has saved nothing yet, then over saves that are there
+M=$T/media; X=$M/Android/data/ru.playsoftware.j2meloader/files; mkdir -p "$X" "$M/Documents/j2me-saves" "$T/a/data/game" "$T/sbin"
+echo old > "$T/a/data/game/rms"; tar -czf "$M/Documents/j2me-saves/saves-1.tar.gz" -C "$T/a" data
+printf '#!/bin/sh\nexit 1\n' > "$T/sbin/pidof"; printf '#!/bin/sh\nexit 0\n' > "$T/sbin/am"; cp "$T/sbin/am" "$T/sbin/restorecon"
+printf '#!/bin/sh\necho "%s"\n' "$(id -u):$(id -g)" > "$T/sbin/stat"; chmod +x "$T/sbin/"*
+back() { PATH="$T/sbin:$PATH" J2ME_MEDIA=$M J2ME_SAVES_WORK=$T/work J2ME_SAVES_LOCK=$T/lock sh scripts/j2me-saves.sh restore saves-1.tar.gz > "$T/out" 2>&1; }
+back; is "saves: restored where there was no folder" "$? $(cat "$X/data/game/rms")" "0 old"
+echo new > "$X/data/game/rms"; back; is "saves: restored, the present ones copied first" "$? $(cat "$X/data/game/rms") $(for a in "$M"/Documents/j2me-saves/saves-2*; do tar -xzOf "$a" data/game/rms; done)" "0 old new"
+
 # --- files of the other project: a changed one is refused
 c=$(sed -n 's/^commit //p' config/toolkit.pin)
 is "pin: a full commit" "${#c}" 40

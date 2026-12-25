@@ -88,6 +88,8 @@ restore() {
   if [ -n "$(state)" ]; then
     copy >/dev/null && [ "$(state)" = "$(cat "$W/state")" ] || { rm -rf "$t"; die "the present saves were not copied: nothing changed"; }
   fi
+  # A freshly installed emulator has no folder for saves yet.
+  [ -d "$F/data" ] || { mkdir "$F/data" && chown "$(stat -c %u:%g "$F")" "$F/data" && chmod 2770 "$F/data"; } || { rm -rf "$t"; die "J2ME Loader's folder is not there: open it once"; }
   own=$(stat -c %u:%g "$F/data"); bad=0; count=0
   for g in "$t"/data/*/; do
     g=${g%/}; n=${g##*/}; [ -d "$g" ] || continue; [ -z "$only" ] || [ "$n" = "$only" ] || continue

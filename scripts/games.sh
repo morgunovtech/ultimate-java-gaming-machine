@@ -3,7 +3,7 @@
 #   games.sh install [--no-start]   J2ME Loader, its profiles, the games menu, copies of saved games, the start screen;
 #                             safe to run again (= ./install.sh). --no-start: Termux opens as before, `games` starts the menu
 #   games.sh uninstall        takes it off and puts the previous settings back; apps, games and saves stay (= ./uninstall.sh)
-#   games.sh check            read-only: is everything in place?
+#   games.sh check            read-only: are the apps, profiles and menus in place? (copies of saves: games.sh saves)
 #   games.sh backup           copy settings and saved games from the phone into backup/<date>/
 #   games.sh set [--neo|--classic] [--apply]   settings of every game at once: size, full screen, speed (dry-run unless --apply)
 #   games.sh bench [seconds]  frames per second and processor load of the game on screen now
@@ -72,12 +72,14 @@ EOF
   [ "$(printf '%s\n' "$got" | tail -1)" = moved ] || { bad "settings script: $got"; return 1; }
 }
 
+# menu_is_new — up to 1.5.0 the menu asked the settings script to hold the screen upright; the new one does not.
+menu_is_new() { [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || { bad "the menu on the phone is from an older release: run ./install.sh first"; return 1; }; }
+
 # set_games — from the computer, for all games. The same files as in the menu, so they are brought up to date first.
 set_games() {
   args=''; for a in "$@"; do case $a in --neo|--classic|--apply) args="$args $a";; *) echo "set: --neo, --classic, --apply; not '$a'"; exit 1;; esac; done
   case $args in *--apply*) echo "== settings of the games (APPLY)";; *) echo "== settings of the games (dry-run; add --apply)";; esac
-  # Up to 1.5.0 the menu asked this script to hold the screen upright; the new one does not.
-  [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || { bad "the menu on the phone is from an older release: run ./install.sh first"; return; }
+  menu_is_new || return
   send_set || return
   # "end CODE" proves the phone answered to the last: a lost connection must not look like success.
   echo "sh /data/adb/j2me-menu/scripts/j2me-set.sh set$args </dev/null; echo end \$?" | root > "$TMP/out"
@@ -117,12 +119,13 @@ profiles() {
   [[ $own =~ ^[0-9]+:[0-9]+$ ]] || { todo "Open J2ME Loader once, then run the installer again: it adds four screen profiles"; return; }
   new=''
   for t in $PROFILES; do
-    if adb shell "[ -f $J/templates/$t/config.json ]" </dev/null; then ok "$t"; continue; fi
+    if adb shell "[ -s $J/templates/$t/config.json ]" </dev/null; then ok "$t"; continue; fi
     # Readable for all: without root the folder belongs to the shell, and the emulator only reads it.
     # Through cat: `adb push` may not write into another app's folder.
-    adb shell "mkdir -p $J/templates/$t && chmod 755 $J/templates/$t && cat > $J/templates/$t/config.json && chmod 644 $J/templates/$t/config.json" < "config/j2me-templates/$t/config.json"
-    if adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json"; then ok "$t"; new="$new $t"
-    else adb shell "rm -f $J/templates/$t/config.json; rmdir $J/templates/$t" </dev/null 2>/dev/null; bad "profile $t"; fi
+    adb shell "mkdir -p $J/templates/$t && chmod 755 $J/templates/$t && cat > $J/templates/$t/config.new && chmod 644 $J/templates/$t/config.new" < "config/j2me-templates/$t/config.json"
+    # It gets its name only when it is whole: a run that was cut off leaves no half of a profile.
+    if adb shell cat "$J/templates/$t/config.new" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json" && adb shell mv "$J/templates/$t/config.new" "$J/templates/$t/config.json" </dev/null; then ok "$t"; new="$new $t"
+    else adb shell "rm -f $J/templates/$t/config.new; rmdir $J/templates/$t" </dev/null 2>/dev/null; bad "profile $t"; fi
   done
   [ -z "$new" ] || [ "$ROOTED" = 0 ] || root <<EOF
 cd /data/media/0/Android/data/ru.playsoftware.j2meloader/files/templates && for t in$new; do chown -R $own \$t; chmod 2770 \$t; chmod 660 \$t/config.json; done; chown $own .; chmod 2770 .
@@ -173,17 +176,19 @@ install() {
   finish
 }
 
+# profiles_off — one that differs from ours carries the owner's changes, and stays.
+profiles_off() {
+  for t in $PROFILES; do
+    adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json" || continue
+    adb shell "rm $J/templates/$t/config.json && rm -f $J/templates/$t/config.new && rmdir $J/templates/$t" </dev/null && ok "profile $t is gone" || bad "profile $t"
+  done
+}
+
 uninstall() {
   echo "== uninstall"; find_root
   may_remove || { finish; return; }
-  if [ "$ROOTED" = 0 ]; then
-    # Without root there were only profiles. One that differs from ours carries the owner's changes.
-    for t in $PROFILES; do
-      adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json" || continue
-      adb shell "rm $J/templates/$t/config.json && rmdir $J/templates/$t" </dev/null && ok "profile $t is gone" || bad "profile $t"
-    done
-    finish; return
-  fi
+  # Without root there were only profiles.
+  if [ "$ROOTED" = 0 ]; then profiles_off; finish; return; fi
   if [ "$(echo '[ ! -d /data/adb/j2me-menu ] || echo there' | root)" = there ]; then
     # The settings of the games first, while jq of Termux is still there, and by the script of this release.
     send_set || { finish; return; }
@@ -195,11 +200,13 @@ EOF
     printf '%s\n' "$got" | grep -v '^gone$'
     [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "settings of the games as before" || { bad "stopped: the menu and the copies of saves are still there"; finish; return; }
   fi
+  profiles_off   # those of a run that stopped before the menu
   got=$(root <<'EOF'
 R=/data/adb/service.d/j2me-saves.sh
 pkill -f $R; rm -f $R
 # Saves set aside by a restore that was cut off are not ours to remove.
-if ls -d /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/* >/dev/null 2>&1; then echo "  note  left: /data/adb/j2me-saves has saved games of an unfinished restore"; else rm -rf /data/adb/j2me-saves; fi
+left=''; for x in /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/*; do [ ! -e "$x" ] || left=1; done
+if [ -n "$left" ]; then echo "  note  left: /data/adb/j2me-saves has saved games of an unfinished restore"; else rm -rf /data/adb/j2me-saves; fi
 [ -e $R ] || echo gone
 EOF
 )
@@ -215,26 +222,30 @@ EOF
 
 check() {
   echo "== apps"; check_apps config/apps.tsv
-  for t in $PROFILES; do adb shell "[ -f $J/templates/$t/config.json ]" </dev/null && ok "profile $t" || bad "profile $t"; done
+  for t in $PROFILES; do adb shell "[ -s $J/templates/$t/config.json ]" </dev/null && ok "profile $t" || bad "profile $t"; done
   echo "  games in J2ME Loader: $(adb shell "ls $J/converted 2>/dev/null | wc -l" </dev/null | tr -dc 0-9)"
   if [ "$(echo 'echo yes' | termux)" != yes ]; then note "no games menu (needs root and Termux)"; return; fi
-  in_termux usr/bin/games && ok "games menu installed" || note "no games menu (needs root: install.sh)"
+  in_termux usr/bin/games && { ok "games menu installed"; note "automatic copies of saves are not looked at here, that takes root: games.sh saves"; } || note "no games menu (needs root: install.sh)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (games.sh start install)"
   in_termux usr/bin/qt && ok "tools installed" || note "no tools: https://github.com/morgunovtech/qin-f22pro-toolkit"
 }
 
 backup() {
+  # The phone must say yes or no itself: its storage is closed until the first unlock, and a cable may come loose.
+  there() { adb shell "[ -d $1 ] && echo yes || echo no" </dev/null 2>/dev/null | tr -d '\r'; }
+  [ "$(there $J)" = yes ] || { bad "J2ME Loader's folder is not readable: unlock the phone, open J2ME Loader once. Nothing was copied"; finish; return; }
   B="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)"; mkdir -p "$B"
   echo "== into $B"
   for d in templates data configs shaders; do
-    adb shell "[ -d $J/$d ]" </dev/null || { note "no $d in J2ME Loader"; continue; }
+    case $(there $J/$d) in yes) ;; no) note "no $d in J2ME Loader"; continue;; *) bad "J2ME $d: the phone did not answer"; continue;; esac
     want=$(adb shell "find $J/$d -type f | wc -l" </dev/null | tr -dc 0-9)
     adb pull "$J/$d" "$B/j2me-$d" >/dev/null 2>&1 </dev/null
     n=$(find "$B/j2me-$d" -type f 2>/dev/null | wc -l | tr -dc 0-9)
     [ "$n" = "$want" ] && ok "J2ME $d: $n files" || bad "J2ME $d: $n of $want files copied"
   done
-  adb shell "ls $J/converted 2>/dev/null" </dev/null > "$B/j2me-games.txt"
-  ok "list of games (the games themselves: keep your .jar files)"
+  adb shell "[ ! -d $J/converted ] || ls $J/converted; echo end" </dev/null 2>/dev/null | tr -d '\r' > "$B/j2me-games.txt"
+  if [ "$(tail -1 "$B/j2me-games.txt")" = end ]; then sed -i.bak '$d' "$B/j2me-games.txt" && rm "$B/j2me-games.txt.bak"; ok "list of games"; else bad "list of games"; fi
+  note "the games themselves are not copied: keep your .jar files"
   finish
 }
 
@@ -246,6 +257,6 @@ case "${1:-}" in
   set) preflight; shift; set_games "$@"; finish;;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
-  start) preflight; find_root; start games "${2:-}"; finish;;
+  start) preflight; find_root; ! menu_is_new || start games "${2:-}"; finish;;
   *) sed -n '2,14p' scripts/games.sh; exit 1;;
 esac
