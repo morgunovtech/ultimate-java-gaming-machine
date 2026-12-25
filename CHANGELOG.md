@@ -4,6 +4,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-25
+
+### Added
+- The games mode, only while the list or a game is on the screen: no notification pops up over
+  the game, brightness does not jump, the screen stays on for half an hour without a key, T9 is
+  off in the list and on in a game. Your settings come back when you leave, also after a crash
+  of the menu or a reboot. Calls and alarms come through.
+- A game that failed brings you back to the list, which says so. The emulator no longer asks to
+  send a report, and sends none.
+
+### Changed
+- The list of games: black like the start screen, bigger letters, a digit goes to the next game
+  that begins with a letter of that key, left and right turn pages, 0 leads to the top, Back
+  leaves.
+- No on-screen keys under Termux, and Back leads one step back: from qin-f22pro-toolkit 2.1.1.
+
 ## [1.0.1] — 2026-12-25
 
 ### Fixed

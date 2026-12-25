@@ -11,7 +11,9 @@
 #   back | close                               show the game that is open | close it
 #   wait                                       until the open game is left. "menu": it ended on the screen (Termux is
 #                                              brought back), or Termux is on the screen; "away": it ended in the
-#                                              background, and whoever went on to another app stays there
+#                                              background, and whoever went on to another app stays there;
+#                                              "crash": it ended with an error, and Termux is on the screen
+#   reports off|on                             the emulator's window that offers to send a report of an error
 #   undo                                       every game gets back the settings it had before the first change here
 #
 # GAME is the name of its folder. Needs unzip and jq (Termux packages).
@@ -23,6 +25,7 @@ STATE=${J2ME_STATE:-/data/adb/j2me-menu/state}   # previous settings, sizes foun
 SEEN=/storage/emulated/0/Android/data/$P/files
 SYS=${J2ME_SYS:-/system/bin}   # am and pidof: Termux has others under the same names
 PROC=${J2ME_PROC:-/proc}
+DATA=${J2ME_DATA:-/data/data/$P}
 [ -d /data/data/com.termux/files/usr/bin ] && PATH=/data/data/com.termux/files/usr/bin:/system/bin
 export PATH LC_ALL=C
 unset LD_PRELOAD LD_LIBRARY_PATH
@@ -206,6 +209,25 @@ set_games() {
   [ "$FAIL" = 0 ]
 }
 
+# reports off|on — after an error the emulator asks over the menu whether to send a report to its author. Without that
+# window it takes the answer for a yes, so what sends the reports goes off first and comes back last.
+reports() {
+  case $1 in
+    off) for c in sender.JobSenderService sender.LegacySenderService dialog.CrashReportDialog; do "$SYS/pm" disable "$P/org.acra.$c" >/dev/null 2>&1 || { reports on; return 1; }; done;;
+    on) r=0; for c in dialog.CrashReportDialog sender.JobSenderService sender.LegacySenderService; do "$SYS/pm" enable "$P/org.acra.$c" >/dev/null 2>&1 || r=1; done; return $r;;
+    *) die "reports off|on";;
+  esac
+}
+# crashed — the emulator has written a report since the last look. The last one is kept here, not in the emulator.
+crashed() {
+  c=1
+  for r in "$DATA"/app_ACRA-*approved/*.stacktrace; do
+    [ -f "$r" ] || continue
+    mkdir -p "$STATE" && mv "$r" "$STATE/last-error"; c=0
+  done
+  return $c
+}
+
 is_open() { "$SYS/pidof" $P:midlet >/dev/null; }
 
 play() {
@@ -219,6 +241,7 @@ play() {
     *) die "play neo|classic|asis GAME";;
   esac
   "$SYS/am" force-stop $P
+  crashed   # one from before is not about this game
   "$SYS/am" start -a android.intent.action.DEFAULT -n $P/.config.ConfigActivity -d "$SEEN/converted/$g" --es midletName "$(title "$g")" >/dev/null 2>&1
   i=0; until is_open; do i=$((i+1)); [ $i -le 10 ] || { echo "the game did not start"; return 1; }; sleep 1; done
 }
@@ -281,6 +304,7 @@ undo_games() {
 # undo — for uninstalling. Today's settings, and those that were replaced, go into an archive in Documents first.
 undo() {
   APPLY=1; MODE=classic
+  reports on || echo "  note  the emulator's window about errors stays off: it comes back when J2ME Loader is installed again"
   # Until the first unlock after a reboot the storage is closed: that is not "no settings".
   [ -d "${F%/data/*}" ] || die "the phone's storage is closed: unlock the phone and run this again"
   if [ -d "$F/configs" ]; then undo_games; else echo "  no settings of games to put back"; fi
@@ -301,7 +325,8 @@ case $cmd in
   open) is_open && echo yes;;
   close) "$SYS/am" force-stop $P;;
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
-  wait) wait_game;;
+  wait) w=$(wait_game); if crashed && [ "$w" = menu ]; then echo crash; else echo "$w"; fi;;
+  reports) reports "${1:-}";;
   undo) undo;;
-  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | wait | undo";;
+  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | wait | reports off|on | undo";;
 esac

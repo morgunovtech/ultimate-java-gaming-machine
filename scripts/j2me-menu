@@ -7,6 +7,7 @@
 . "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root
 SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
 SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
+GAMES_MODE=${J2ME_MODE:-/data/adb/service.d/j2me-mode.sh}   # no pop-ups, no T9 in the list; given back at the end
 LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game last
 TAB=$'\t'
 PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that the owner is in a game or in another app
@@ -17,6 +18,7 @@ S_TITLE='Games'; S_BACK_TO='Back to the open game'; S_GO_ON='Continue: %s'; S_SA
 S_CLASSIC='Classic'; S_NEO='Neoclassic: smoother picture'; S_WAIT='One moment…'; S_START='Starting: %s'
 S_CLOSE='The open game will be closed. What was not saved in it is lost.\n\nStart %s?'
 S_ASIS='The settings were not written:\n%s\n\nStart the game as it is?'; S_FAILED='The game did not start.\n%s'
+S_CRASHED='The game closed with an error.\nWhat was not saved in it is lost.'
 S_NONE='No games in J2ME Loader yet.'; S_ROOT='Termux has no root access.\nOpen Magisk, Superuser, press + and tick Termux.'
 S_NOSET='The menu is not installed completely. From a computer: ./install.sh'
 S_NOSAVES='Copies are not set up. From a computer: ./install.sh'
@@ -30,6 +32,7 @@ S_TITLE='Игры'; S_BACK_TO='Вернуться в открытую игру';
 S_CLASSIC='Классика'; S_NEO='Неоклассика: картинка глаже'; S_WAIT='Минутку…'; S_START='Запускаю: %s'
 S_CLOSE='Открытая игра закроется. Что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
 S_ASIS='Настройки не записались:\n%s\n\nЗапустить игру как есть?'; S_FAILED='Игра не запустилась.\n%s'
+S_CRASHED='Игра закрылась с ошибкой.\nЧто в ней не сохранено, пропало.'
 S_NONE='В J2ME Loader пока нет игр.'; S_ROOT='У Termux нет прав root.\nОткройте Magisk, Superuser, нажмите + и отметьте Termux.'
 S_NOSET='Меню установлено не полностью. С компьютера: ./install.sh'
 S_NOSAVES='Копии не настроены. С компьютера: ./install.sh'
@@ -46,18 +49,74 @@ say() { local f=$1; shift; printf -- "$f" "$@"; }
 # --no-collapse and --cr-wrap keep the text as it is; a backslash in a name stays a backslash.
 # Left alone for five minutes it closes, and the phone turns its screen again.
 # dialog ends with 5 then; often this runs inside $(...), so the menu itself is told by a signal.
+# The windows are of the colours of the list: no blue flash between two black screens.
+RC=$HOME/.config/j2me-menu/dialogrc; mkdir -p "${RC%/*}"
+c='(WHITE,BLACK,OFF)' s='(BLACK,WHITE,OFF)'
+{ echo 'use_colors = ON'
+  for k in screen dialog title border border2 button_inactive button_label_inactive button_key_inactive; do echo "${k}_color = $c"; done
+  for k in button_active button_label_active button_key_active; do echo "${k}_color = $s"; done; } > "$RC"
 IDLE=0; [ -z "$QIN_START" ] || IDLE=11
 trap 'clear; exit "$IDLE"' USR1
 box() {
   local rc
-  DIALOG_TIMEOUT=5 dialog --timeout "${QIN_START_WAIT:-300}" --no-shadow --no-collapse --cr-wrap "$@"; rc=$?
+  DIALOGRC=$RC DIALOG_TIMEOUT=5 dialog --timeout "${QIN_START_WAIT:-300}" --no-shadow --no-collapse --cr-wrap "$@"; rc=$?
   [ $rc != 5 ] || kill -USR1 $$
   return $rc
 }
 tell() { box --msgbox "$1" 0 0; }
 sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; }
-# pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Arrows and OK are enough: leaving is a line of its own.
-pick() { box --stdout --no-tags --no-cancel --default-item "$2" --title " $1 " --menu '' 0 0 0 "${@:3}"; }
+
+# A digit goes to the next line that begins with it or with one of the letters on that key.
+LETTERS=(0 1 2abcабвг 3defдеёжз 4ghiийкл 5jklмноп 6mnoрсту 7pqrsфхцч 8tuvшщъы 9wxyzьэюя)
+shopt -s nocasematch
+# How long the rest of an arrow is waited for. The bash of a Mac, where the tests run too, knows whole seconds only.
+ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
+exec 9>/dev/null; { exec 9>/dev/tty; } 2>/dev/null   # the list is drawn past $(...), which takes the answer
+# pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Up and down go line by line, left and right by pages, 0 to
+# the top. Leaving is a line of its own; the phone's Back, where it comes as Escape, does the same.
+pick() {
+  local title=$1 want=$2 tags=() texts=() at=0 top=0 rows=0 cols=0 size='' now k rest i n out t left=${QIN_START_WAIT:-300}
+  shift 2
+  trap "size=''" WINCH
+  while [ $# -gt 0 ]; do [ "$1" != "$want" ] || at=${#tags[@]}; tags+=("$1"); texts+=("$2"); shift 2; done
+  n=${#tags[@]}
+  while :; do
+    # Asked again only when the screen has turned: a program started for every key is felt.
+    [ -n "$size" ] || { size=$(stty size 2>/dev/null); size=${size:-24 40}; rows=$((${size% *}-4)); cols=$((${size#* }-4)); }
+    [ $rows -gt 0 ] || rows=1
+    ((at >= top)) || top=$at
+    ((at < top+rows)) || top=$((at-rows+1))
+    # One piece, drawn over itself: nothing blinks.
+    out=$'\033[0m\033[?25l\033[H\033[K\n  \033[1m'${title:0:cols}$'\033[0m\033[K\n\033[K\n'
+    for ((i=top; i<top+rows && i<n; i++)); do
+      t=${texts[i]:0:cols}
+      if ((i == at)); then out+=$' \033[7m '$t$' \033[0m\033[K\n'; else out+="  $t"$'\033[K\n'; fi
+    done
+    printf '%s\033[J' "$out" >&9
+    while :; do
+      IFS= read -rsn1 -t 1 k && break
+      [ $? -gt 128 ] || return 1   # not "nobody pressed a key yet" but the end of the terminal
+      left=$((left-1)); [ $left -gt 0 ] || { kill -USR1 $$; return 1; }
+      now=$(stty size 2>/dev/null); [ "$size" = "${now:-24 40}" ] || { size=''; continue 2; }
+    done
+    left=${QIN_START_WAIT:-300}
+    case $k in
+      '') [ "$title" != "$S_TITLE" ] || printf '%s\033[J' "$out" > "$RC.list"
+        printf '%s' "${tags[at]}"; return;;
+      0) at=0;;
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+        case $rest in
+          '[A'|OA) at=$(((at+n-1)%n));; '[B'|OB) at=$(((at+1)%n));;
+          '[D'|OD) at=$((at > rows ? at-rows : 0));; '[C'|OC) at=$((at+rows < n ? at+rows : n-1));;
+          [[O]*) ;;
+          *) return 1;;   # Back, also when it is pressed twice
+        esac;;
+      *) rest=''; for t in "${LETTERS[@]}"; do [[ $t != *"$k"* ]] || rest=$t; done
+        [ -n "$rest" ] || continue
+        for ((i=1; i<=n; i++)); do t=${texts[(at+i)%n]:0:1}; [[ -z $t || $rest != *"$t"* ]] || { at=$(((at+i)%n)); break; }; done;;
+    esac
+  done
+}
 
 why() { printf '%s\n' "$1" | grep . | tail -1 | sed 's/^ *MISS *//'; }
 
@@ -68,11 +127,17 @@ remember() {
   { [ ! -f "$LAST" ] || awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 != g' "$LAST" "$2"; printf '%s\t%s\n' "$1" "$2"; } > "$LAST.new" && mv "$LAST.new" "$LAST"
 }
 
-# playing — the menu stays under the open game and comes back when the game is left. Until then the screen may turn.
+# playing — the menu stays under the open game and comes back when the game is left. The list is drawn before that: it is
+# what the owner sees first. The screen turns again only when something else is on it: j2me-mode.sh looks after that.
 # When the game ended behind another app, nobody waits for the menu: it ends.
 playing() {
-  root "$SCREEN" as-was >/dev/null
-  [ "$(root "$SET" wait)" = menu ] || { clear; exit "$PLAYING"; }
+  root "$GAMES_MODE" watch $$ >/dev/null
+  cat "$RC.list" >&9
+  case $(root "$SET" wait) in
+    menu) ;;
+    crash) root "$SCREEN" upright >/dev/null; tell "$S_CRASHED";;
+    *) clear; exit "$PLAYING";;
+  esac
 }
 
 # launch FOLDER NAME — asks for the mode and starts the game; comes back when the game is left or was not started.
@@ -131,7 +196,10 @@ saves() {
 root_open
 [ "$(root -c 'echo yes')" = yes ] || { tell "$S_ROOT"; exit 0; }
 [ "$(root -c "[ -f '$SET' ] && echo yes")" = yes ] || { tell "$S_NOSET"; exit 0; }
+# The phone gets its settings back at every way out; if this menu is killed, the watcher sees it.
+trap 'root "$GAMES_MODE" off $$ >/dev/null; printf "\033[?25h" >&9' EXIT
 while :; do
+  root "$GAMES_MODE" watch $$ >/dev/null
   folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
   while IFS=$TAB read -r g n; do
     [ -n "$n" ] || continue

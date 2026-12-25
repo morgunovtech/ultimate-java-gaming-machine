@@ -50,6 +50,7 @@ bench() {
 }
 
 # The script that decides the settings of the games, and what it reads: the same files for `set` and for the menu.
+MODE=/data/adb/service.d/j2me-mode.sh
 SET_FILES="scripts/j2me-set.sh config/j2me-games.tsv config/j2me-templates config/j2me-shaders"
 sums() { find scripts/j2me-set.sh config -type f -exec "$@" {} + | LC_ALL=C sort | "$@" | cut -d' ' -f1; }
 
@@ -95,6 +96,10 @@ set_games() {
 menu() {
   echo "== games menu"
   send_set && ok "settings script" || return 1
+  # A watcher of the older file, if a menu is open now, gives everything back before the file is replaced.
+  echo "[ ! -f $MODE ] || sh $MODE off </dev/null" | root >/dev/null
+  to_boot scripts/j2me-mode.sh && ok "games mode: no pop-ups over a game, no T9 in the list" || { bad "games mode: $got"; return 1; }
+  [ "$(echo 'sh /data/adb/j2me-menu/scripts/j2me-set.sh reports off </dev/null && echo off' | root | tail -1)" = off ] && ok "after an error the emulator asks nothing and sends nothing" || note "the emulator's window about errors stays as it was"
   put scripts/j2me-menu games || return 1
   # An icon on the home screen only for those who have Termux:Widget.
   if [ -z "$(version_of com.termux.widget)" ]; then ok "menu: the command games in Termux"; return; fi
@@ -204,6 +209,8 @@ EOF
   fi
   profiles_off   # those of a run that stopped before the menu
   got=$(root <<'EOF'
+M=/data/adb/service.d/j2me-mode.sh
+if [ -f $M ]; then sh $M off </dev/null && rm -rf $M /data/adb/j2me-mode || { echo "the phone's settings were not given back"; exit 1; }; fi
 R=/data/adb/service.d/j2me-saves.sh
 pkill -f $R; rm -f $R
 # Saves set aside by a restore that was cut off are not ours to remove.
@@ -215,7 +222,7 @@ EOF
   printf '%s\n' "$got" | grep -v '^gone$'
   [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "automatic copies are off; those made stay in Documents/j2me-saves" || bad "automatic copies: $got"
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last; rmdir $U/home/.shortcuts $U/home/.config/j2me-menu 2>/dev/null; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
+    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last $U/home/.config/j2me-menu/dialogrc $U/home/.config/j2me-menu/dialogrc.list; rmdir $U/home/.shortcuts $U/home/.config/j2me-menu 2>/dev/null; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
   fi
   base_remove games qt
   echo "  J2ME Loader stays with your games and saves: removing it would remove them too."

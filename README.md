@@ -65,8 +65,9 @@ Turn the phone on → **1 Games** (or `games` in Termux) → a game → a mode:
   plain smoothing. It does not make games faster.
 
 The last game and its mode are remembered: OK twice goes on. Leave a game, and you are back
-in the list. **Saved games** in the same menu makes a copy, or brings back one game or all
-of them.
+in the list. In the list a digit goes to the next game that begins with a letter of that
+key, left and right turn pages, 0 leads to the top, Back leaves. **Saved games** in the
+same menu makes a copy, or brings back one game or all of them.
 
 The phone decides the settings when you start a game:
 
@@ -83,8 +84,26 @@ own values for a game, add a line to `config/j2me-games.tsv` and run `install.sh
 Settings the menu replaced are kept on the phone (`/data/adb/j2me-menu/state/previous`).
 
 While the menu is open the screen stays upright, because on its side Termux loses the
-keys; your rotation setting comes back during a game, when the menu closes, or after five
-minutes without a key. The on-screen keyboard is put away: tap the terminal to bring it up.
+keys; your rotation setting comes back when the menu closes, when another app is on the
+screen, or after five minutes without a key.
+
+### The games mode
+
+While the list or a game is on the screen, the phone behaves like a console:
+
+- no notification pops up over the game; it waits in the shade. Calls and alarms come
+  through. "Do not disturb" is switched on only if yours lets every caller, alarms and
+  media sound through;
+- brightness stays as it was when you came in: the automatic one is off;
+- T9 is off in the list, where digits are digits, and on in a game, where names are typed;
+- in a game the screen stays on for half an hour without a key;
+- a game that fails brings you back to the list, and the list says so. The emulator does
+  not ask to send a report, and sends none; the last one is on the phone,
+  `/data/adb/j2me-menu/state/last-error`.
+
+Your settings come back about three seconds after you go elsewhere, at once when you leave
+the menu, and after a reboot if the phone went down during a game. What you change yourself
+meanwhile stays.
 
 ### The start screen
 
@@ -135,9 +154,9 @@ each file, and a file that differs is not used.
 
 | Where | What it leaves |
 |---|---|
-| Termux | `games`, `qin-start`, `qin-root.sh` in `$PREFIX/bin`, a line in `~/.bashrc`, two settings |
-| `/data/adb` | `j2me-menu`, `j2me-saves`, `qin-start`, two scripts in `service.d` |
-| J2ME Loader | profiles `Qin…`, filters `shaders/qin*`, settings of games |
+| Termux | `games`, `qin-start`, `qin-root.sh` in `$PREFIX/bin`, a line in `~/.bashrc`, five settings |
+| `/data/adb` | `j2me-menu`, `j2me-saves`, `j2me-mode`, `qin-start`, three scripts in `service.d` |
+| J2ME Loader | profiles `Qin…`, filters `shaders/qin*`, settings of games; its window about errors and the sending of reports are off |
 
 Nothing is created outside the phone: no accounts, servers or keys. By hand:
 [docs/ROLLBACK.md](docs/ROLLBACK.md).
