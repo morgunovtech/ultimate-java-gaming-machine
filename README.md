@@ -92,7 +92,8 @@ screen, or after five minutes without a key.
 While the list or a game is on the screen, the phone behaves like a console:
 
 - no notification pops up over the game; it waits in the shade. Calls and alarms come
-  through. "Do not disturb" is switched on only if yours lets every caller ring;
+  through. "Do not disturb" is switched on only if yours lets every caller, alarms and
+  media sound through;
 - brightness stays as it was when you came in: the automatic one is off;
 - T9 is off in the list, where digits are digits, and on in a game, where names are typed;
 - in a game the screen stays on for half an hour without a key;

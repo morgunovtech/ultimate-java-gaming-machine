@@ -69,6 +69,8 @@ sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; 
 # A digit goes to the next line that begins with it or with one of the letters on that key.
 LETTERS=(0 1 2abcабвг 3defдеёжз 4ghiийкл 5jklмноп 6mnoрсту 7pqrsфхцч 8tuvшщъы 9wxyzьэюя)
 shopt -s nocasematch
+# How long the rest of an arrow is waited for. The bash of a Mac, where the tests run too, knows whole seconds only.
+ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
 exec 9>/dev/null; { exec 9>/dev/tty; } 2>/dev/null   # the list is drawn past $(...), which takes the answer
 # pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Up and down go line by line, left and right by pages, 0 to
 # the top. Leaving is a line of its own; the phone's Back, where it comes as Escape, does the same.
@@ -102,11 +104,12 @@ pick() {
       '') [ "$title" != "$S_TITLE" ] || printf '%s\033[J' "$out" > "$RC.list"
         printf '%s' "${tags[at]}"; return;;
       0) at=0;;
-      $'\033') rest=''; IFS= read -rsn2 -t 1 rest
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
         case $rest in
-          '') return 1;;
           '[A'|OA) at=$(((at+n-1)%n));; '[B'|OB) at=$(((at+1)%n));;
           '[D'|OD) at=$((at > rows ? at-rows : 0));; '[C'|OC) at=$((at+rows < n ? at+rows : n-1));;
+          [[O]*) ;;
+          *) return 1;;   # Back, also when it is pressed twice
         esac;;
       *) rest=''; for t in "${LETTERS[@]}"; do [[ $t != *"$k"* ]] || rest=$t; done
         [ -n "$rest" ] || continue
@@ -128,6 +131,7 @@ remember() {
 # what the owner sees first. The screen turns again only when something else is on it: j2me-mode.sh looks after that.
 # When the game ended behind another app, nobody waits for the menu: it ends.
 playing() {
+  root "$GAMES_MODE" watch $$ >/dev/null
   cat "$RC.list" >&9
   case $(root "$SET" wait) in
     menu) ;;
@@ -194,8 +198,8 @@ root_open
 [ "$(root -c "[ -f '$SET' ] && echo yes")" = yes ] || { tell "$S_NOSET"; exit 0; }
 # The phone gets its settings back at every way out; if this menu is killed, the watcher sees it.
 trap 'root "$GAMES_MODE" off $$ >/dev/null; printf "\033[?25h" >&9' EXIT
-root "$GAMES_MODE" watch $$ >/dev/null
 while :; do
+  root "$GAMES_MODE" watch $$ >/dev/null
   folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
   while IFS=$TAB read -r g n; do
     [ -n "$n" ] || continue
