@@ -1,31 +1,21 @@
-# Secrets
+# Games, apps, firmware, saves: never here
+*.jar
+*.jad
+*.apk
+*.bin
+*.img
+*.zip
+*.log
+*.png
+*.jpg
+
+# Written by scripts/games.sh
+backup/
+.toolkit/
+
 .env
 .env.*
-!.env.example
-.dev.vars
-
-# OS / editors
 .DS_Store
-.idea/
-.vscode/
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-.pytest_cache/
-.ruff_cache/
-
-# Node
-node_modules/
-dist/
-coverage/
-.wrangler/
-
-# Screenshots of scripts/shots.mjs (the family kit's default folder)
-.shots/
-
-# Local Claude settings
+*.swp
 .claude/settings.local.json
 .claude/worktrees/

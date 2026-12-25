@@ -1,0 +1,149 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# j2me-menu — the games menu on the phone: arrows and OK, no computer, no network. Runs in Termux as `games`;
+# `install.sh` puts it there, with an icon for Termux:Widget.
+# It only asks and shows. Settings: j2me-set.sh, saved games: j2me-saves.sh; both run as root through su.
+# Language: Russian when the phone (or QT_LANG) is Russian, otherwise English.
+# shellcheck source=/dev/null
+. "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root
+SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
+SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
+LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game last
+TAB=$'\t'
+PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that a game is open now
+export LANG=${LANG:-en_US.UTF-8}
+
+# ---- Every word the user sees. %s is where a value goes.
+S_TITLE='Games'; S_BACK_TO='Back to the open game'; S_GO_ON='Continue: %s'; S_SAVES='Saved games'; S_EXIT='Exit'; S_BACK='Back'
+S_CLASSIC='Classic'; S_NEO='Neoclassic: smoother picture'; S_WAIT='One moment…'; S_START='Starting: %s'
+S_CLOSE='The open game will be closed. What was not saved in it is lost.\n\nStart %s?'
+S_ASIS='The settings were not written:\n%s\n\nStart the game as it is?'; S_FAILED='The game did not start.\n%s'
+S_NONE='No games in J2ME Loader yet.'; S_ROOT='Termux has no root access.\nOpen Magisk, Superuser, press + and tick Termux.'
+S_NOSET='The menu is not installed completely. From a computer: ./install.sh'
+S_NOSAVES='Copies are not set up. From a computer: ./install.sh'
+S_COPY='Make a copy now'; S_RESTORE='Bring back from a copy'; S_COPIED='The copy is made:\n%s'; S_NOTCOPIED='The copy was not made.\n%s'
+S_NOCOPIES='No copies yet.'; S_WHICH='Which copy?'; S_ALL='All games'; S_WHAT='What to bring back?'
+S_SURE='Bring back: %s\nCopy: %s\n\nThe present saves are replaced; they are copied first.'
+S_OPEN='\n\nThe open game will be closed.'; S_RESTORED='Done. The saves are back.'; S_NOTRESTORED='Not brought back.\n%s'
+S_YES='Yes'; S_NO='No'
+case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
+S_TITLE='Игры'; S_BACK_TO='Вернуться в открытую игру'; S_GO_ON='Продолжить: %s'; S_SAVES='Сохранения'; S_EXIT='Выход'; S_BACK='Назад'
+S_CLASSIC='Классика'; S_NEO='Неоклассика: картинка глаже'; S_WAIT='Минутку…'; S_START='Запускаю: %s'
+S_CLOSE='Открытая игра закроется. Что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
+S_ASIS='Настройки не записались:\n%s\n\nЗапустить игру как есть?'; S_FAILED='Игра не запустилась.\n%s'
+S_NONE='В J2ME Loader пока нет игр.'; S_ROOT='У Termux нет прав root.\nОткройте Magisk, Superuser, нажмите + и отметьте Termux.'
+S_NOSET='Меню установлено не полностью. С компьютера: ./install.sh'
+S_NOSAVES='Копии не настроены. С компьютера: ./install.sh'
+S_COPY='Сделать копию сейчас'; S_RESTORE='Вернуть из копии'; S_COPIED='Копия сделана:\n%s'; S_NOTCOPIED='Копия не сделана.\n%s'
+S_NOCOPIES='Копий пока нет.'; S_WHICH='Какая копия?'; S_ALL='Все игры'; S_WHAT='Что вернуть?'
+S_SURE='Вернуть: %s\nКопия: %s\n\nНынешние сохранения заменятся; сначала с них снимется копия.'
+S_OPEN='\n\nОткрытая игра закроется.'; S_RESTORED='Готово. Сохранения на месте.'; S_NOTRESTORED='Не получилось.\n%s'
+S_YES='Да'; S_NO='Нет';;
+esac
+
+# say FORMAT [VALUE...] — the format is always one of the S_ strings, never a game's name.
+# shellcheck disable=SC2059
+say() { local f=$1; shift; printf -- "$f" "$@"; }
+# --no-collapse and --cr-wrap keep the text as it is; a backslash in a name stays a backslash.
+# Left alone for five minutes it closes, and the phone turns its screen again.
+# dialog ends with 5 then; often this runs inside $(...), so the menu itself is told by a signal.
+IDLE=0; [ -z "$QIN_START" ] || IDLE=11
+trap 'clear; exit "$IDLE"' USR1
+box() {
+  local rc
+  DIALOG_TIMEOUT=5 dialog --timeout "${QIN_START_WAIT:-300}" --no-shadow --no-collapse --cr-wrap "$@"; rc=$?
+  [ $rc != 5 ] || kill -USR1 $$
+  return $rc
+}
+tell() { box --msgbox "$1" 0 0; }
+sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; }
+# pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Arrows and OK are enough: leaving is a line of its own.
+pick() { box --stdout --no-tags --no-cancel --default-item "$2" --title " $1 " --menu '' 0 0 0 "${@:3}"; }
+
+why() { printf '%s\n' "$1" | grep . | tail -1 | sed 's/^ *MISS *//'; }
+
+last_game() { tail -1 "$LAST" 2>/dev/null | cut -f2; }
+last_mode() { { tail -1 "$LAST"; awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 == g' "$LAST" "$1"; } 2>/dev/null | tail -1 | cut -f1; }
+remember() {
+  mkdir -p "${LAST%/*}"
+  { [ ! -f "$LAST" ] || awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 != g' "$LAST" "$2"; printf '%s\t%s\n' "$1" "$2"; } > "$LAST.new" && mv "$LAST.new" "$LAST"
+}
+
+# launch FOLDER NAME — asks for the mode, starts the game and ends the menu; comes back when it was not started.
+launch() {
+  local m out rc
+  m=$(pick "$2" "$(last_mode "$1")" classic "$S_CLASSIC" neo "$S_NEO" back "$S_BACK") || return
+  [ "$m" != back ] || return
+  [ "$(root "$SET" open)" != yes ] || sure "$(say "$S_CLOSE" "$2")" || return
+  remember "$m" "$1"
+  box --infobox "$(say "$S_START" "$2")" 0 0
+  out=$(root "$SET" play "$m" "$1"); rc=$?
+  if [ $rc = 3 ]; then
+    sure "$(say "$S_ASIS" "$(why "$out")")" || return
+    out=$(root "$SET" play asis "$1"); rc=$?
+  fi
+  [ $rc = 0 ] && { clear; exit "$PLAYING"; }
+  tell "$(say "$S_FAILED" "$(why "$out")")"
+}
+
+restore() {
+  local f g out items=() name note=''
+  while IFS=$TAB read -r f g; do
+    [ -n "$g" ] || continue
+    # saves-2026-12-24_181140.tar.gz → 24.12.2026 18:11
+    [[ $f =~ ^saves-([0-9]+)-([0-9]+)-([0-9]+)_([0-9]{2})([0-9]{2}) ]] || continue
+    items+=("$f" "${BASH_REMATCH[3]}.${BASH_REMATCH[2]}.${BASH_REMATCH[1]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}  $g")
+  done < <(root "$SAVES" list)
+  [ ${#items[@]} -gt 0 ] || { tell "$S_NOCOPIES"; return; }
+  f=$(pick "$S_WHICH" '' "${items[@]}" / "$S_BACK") || return
+  [ "$f" != / ] || return
+  # No folder is called "/" or "*", so these two tags cannot be a game.
+  local list=('*' "$S_ALL")
+  while IFS= read -r g; do list+=("$g" "$g"); done < <(root "$SAVES" games "$f")
+  g=$(pick "$S_WHAT" '' "${list[@]}" / "$S_BACK") || return
+  case $g in /) return;; '*') g=''; name=$S_ALL;; *) name=$g;; esac
+  OPEN=$(root "$SET" open); [ "$OPEN" != yes ] || note=$(say "$S_OPEN")
+  sure "$(say "$S_SURE" "$name" "$f")$note" --defaultno || return
+  box --infobox "$S_WAIT" 0 0
+  [ "$OPEN" != yes ] || root "$SET" close >/dev/null
+  if out=$(root "$SAVES" restore "$f" "$g"); then tell "$S_RESTORED$(printf '%s\n' "$out" | grep "^earlier saves" | sed 's/^/\\n\\n/')"; else tell "$(say "$S_NOTRESTORED" "$out")"; fi
+}
+
+saves() {
+  local k out
+  [ "$(root -c "[ -f '$SAVES' ] && echo yes")" = yes ] || { tell "$S_NOSAVES"; return; }
+  while k=$(pick "$S_SAVES" '' copy "$S_COPY" restore "$S_RESTORE" back "$S_BACK"); do
+    case $k in
+      copy) box --infobox "$S_WAIT" 0 0
+        if out=$(root "$SAVES" now); then tell "$(say "$S_COPIED" "$out")"; else tell "$(say "$S_NOTCOPIED" "$(why "$out")")"; fi;;
+      restore) restore;;
+      *) return;;
+    esac
+  done
+}
+
+root_open
+[ "$(root -c 'echo yes')" = yes ] || { tell "$S_ROOT"; exit 0; }
+[ "$(root -c "[ -f '$SET' ] && echo yes")" = yes ] || { tell "$S_NOSET"; exit 0; }
+while :; do
+  folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
+  while IFS=$TAB read -r g n; do
+    [ -n "$n" ] || continue
+    items+=("${#folders[@]}" "$n"); [ "$g" != "$prev" ] || first=${#folders[@]}
+    folders+=("$g"); names+=("$n")
+  done < <(root "$SET" list)
+  root "$SCREEN" upright >/dev/null   # every time: another Termux session that closed has let the screen turn again
+  [ ${#folders[@]} -gt 0 ] || { tell "$S_NONE"; exit 0; }
+  OPEN=$(root "$SET" open)
+  [ "$OPEN" != yes ] || top+=(open "$S_BACK_TO")
+  [ -z "$first" ] || top+=(last "$(say "$S_GO_ON" "${names[first]}")")
+  k=$(pick "$S_TITLE" "${top[0]:-0}" "${top[@]}" saves "$S_SAVES" exit "$S_EXIT" "${items[@]}") || break
+  case $k in
+    open) root "$SET" back >/dev/null; clear; exit "$PLAYING";;
+    last) launch "${folders[first]}" "${names[first]}";;
+    saves) saves;;
+    exit) break;;
+    *) launch "${folders[k]}" "${names[k]}";;
+  esac
+done
+clear
+exit 0
