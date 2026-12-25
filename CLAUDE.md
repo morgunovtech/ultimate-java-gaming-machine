@@ -1,22 +1,13 @@
 # CLAUDE.md
 
-General rules for every project (branches and PRs, worktrees, no twins, repos in `~`, secrets) live in `~/CLAUDE.md`. This file holds only what is specific to this project.
+Rules for this repo; the general ones are in `~/CLAUDE.md`. Descriptions live in `README.md` and `docs/`.
 
-## Commands
-
-- Run: `…`
-- Test / lint (the same as CI): `…`
-
-## Deploy
-
-Where it runs, which branch deploys, how to verify a deploy.
-
-## Conventions
-
-Anything a new session needs to know before changing the code.
-
-- Anything a visitor sees in a browser or a PDF — a page, a status page, a report — wears the morgunov.tech design system: `https://s.morgunov.tech/ds/v1/` (fonts, tokens, base, components; the guide is `about-me-page/ds/v1/USAGE.md`). Colours and type only from the `--v4-*` tokens, IBM Plex, square corners, no shadows, gradients, emoji in the chrome or font-weight 700; themes switch on `data-theme` on `<html>`. A product other people self-host inlines the tokens and takes only the fonts from the DS origin. A site of the family copies the layer and the tools around it (`ds-sync`, `ds-lint`, `chrome-check`, `shots`) instead of writing its own: «Family kit» in the same guide.
-
-## Outside the repo
-
-Keep the "Что проект создаёт снаружи" table in README.md current whenever the project gains a bot, key, server, DNS record or hosted project.
+- Never commit games (`*.jar`, `*.jad`), apps (`*.apk`), firmware, device identifiers, saves or screenshots of a handset.
+- Scripts on the computer: bash 3.2 (macOS) and Linux; on the phone: `sh`, with `jq`, `unzip`, `dialog` from Termux.
+- Settings of games are decided only in `scripts/j2me-set.sh`; the menu and `games.sh set` both call it.
+- The installer never flashes, resets, uninstalls apps, turns off a protection, or touches saves.
+- The start screen and the shared part of the installer live in https://github.com/morgunovtech/qin-f22pro-toolkit. Change them there, release, then move the commit and the SHA-256 in `config/toolkit.pin`. `tests/run.sh` checks its form.
+- The version of J2ME Loader changes only after a check on the phone.
+- Keep `README.md` and `README.ru.md`, `docs/ROLLBACK.md` and `docs/ROLLBACK.ru.md` in step.
+- Before a push: `shellcheck` and `tests/run.sh`, as in `.github/workflows/ci.yml`.
+- What it leaves outside the repo is the table in README, «How it is built»; keep it current.

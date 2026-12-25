@@ -1,0 +1,10 @@
+# shellcheck config for CI. The scripts are kept byte-identical to the working
+# tool, so a few deliberate idioms / false positives are disabled here rather
+# than rewritten:
+#   SC2015 - the `cond && ok "…" || bad "…"` status-reporting idiom is used on
+#            purpose throughout the scripts; a false C-branch is harmless here.
+#   SC2094 - the backup find excludes SHA256SUMS (`! -name SHA256SUMS`) before
+#            writing it, so the read/write-same-file warning is a false positive.
+#   SC2294 - `eval "$@"` is the dry-run runner that echoes or runs a command.
+#   SC2034 - TX is a kept-for-reference environment string.
+disable=SC2015,SC2094,SC2294,SC2034

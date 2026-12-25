@@ -1,0 +1,4 @@
+# Games whose files do not tell the right settings; checked on the phone. Columns are separated by one tab:
+# MIDlet-Name	size	settings of its own (KEY=VALUE from config.json, comma-separated, may be empty)	for --neo: sharp, smooth, soft or none
+Doom RPG	240x240	
+Assassin's Creed Revelations			smooth
