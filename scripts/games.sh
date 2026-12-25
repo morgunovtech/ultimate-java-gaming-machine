@@ -94,12 +94,14 @@ menu() {
   echo "== games menu"
   send_set && ok "settings script" || return 1
   put scripts/j2me-menu games || return 1
+  # An icon on the home screen only for those who have Termux:Widget.
+  if [ -z "$(version_of com.termux.widget)" ]; then ok "menu: the command games in Termux"; return; fi
   got=$(termux <<EOF
 mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
 printf '#!%s/usr/bin/bash\nexec games\n' $U > $U/home/.shortcuts/$ICON && chmod 700 $U/home/.shortcuts/$ICON && echo in-place
 EOF
 )
-  [ "$got" = in-place ] && ok "menu: the command games in Termux" || bad "menu: $got"
+  [ "$got" = in-place ] && ok "menu: the command games in Termux, and $ICON in Termux:Widget" || bad "menu: $got"
 }
 
 # profiles — for games added by hand in J2ME Loader. One that is there stays: it may carry the owner's changes.
@@ -202,7 +204,7 @@ EOF
   printf '%s\n' "$got" | grep -v '^gone$'
   [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "automatic copies are off; those made stay in Documents/j2me-saves" || bad "automatic copies: $got"
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
+    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last; rmdir $U/home/.shortcuts $U/home/.config/j2me-menu 2>/dev/null; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
   fi
   base_remove games qt
   echo "  J2ME Loader stays with your games and saves: removing it would remove them too."
