@@ -51,7 +51,7 @@ bench() {
 
 # The script that decides the settings of the games, and what it reads: the same files for `set` and for the menu.
 SET_FILES="scripts/j2me-set.sh config/j2me-games.tsv config/j2me-templates config/j2me-shaders"
-sums() { find scripts/j2me-set.sh config -type f -exec "$@" {} + | sort | "$@" | cut -d' ' -f1; }
+sums() { find scripts/j2me-set.sh config -type f -exec "$@" {} + | LC_ALL=C sort | "$@" | cut -d' ' -f1; }
 
 # send_set — puts them on the phone, into /data/adb/j2me-menu; the old ones are replaced only when the new are whole.
 # What the menu keeps there (state: previous settings, sizes found) stays.
@@ -59,7 +59,7 @@ send_set() {
   mkdir "$TMP/set" || return 1
   # shellcheck disable=SC2086
   tar -cf - $SET_FILES | tar -xf - -C "$TMP/set"
-  if command -v sha256sum >/dev/null; then want=$(cd "$TMP/set" && export LC_ALL=C && sums sha256sum); else want=$(cd "$TMP/set" && export LC_ALL=C && sums shasum -a 256); fi
+  if command -v sha256sum >/dev/null; then want=$(cd "$TMP/set" && sums sha256sum); else want=$(cd "$TMP/set" && sums shasum -a 256); fi
   (cd "$TMP/set" && COPYFILE_DISABLE=1 tar -cf "$TMP/set.tar" scripts config) && adb push "$TMP/set.tar" /data/local/tmp/j2me-set.tar >/dev/null 2>&1 </dev/null
   got=$(root <<EOF
 umask 077; rm -rf /data/adb/j2me-menu.new; mkdir -p /data/adb/j2me-menu /data/adb/j2me-menu.new && cd /data/adb/j2me-menu.new && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
