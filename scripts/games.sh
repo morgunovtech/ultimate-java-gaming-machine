@@ -119,7 +119,10 @@ profiles() {
   for t in $PROFILES; do
     if adb shell "[ -f $J/templates/$t/config.json ]" </dev/null; then ok "$t"; continue; fi
     # Readable for all: without root the folder belongs to the shell, and the emulator only reads it.
-    adb shell "mkdir -p $J/templates/$t && chmod 755 $J/templates/$t" </dev/null && adb push "config/j2me-templates/$t/config.json" "$J/templates/$t/config.json" >/dev/null 2>&1 </dev/null && adb shell chmod 644 "$J/templates/$t/config.json" </dev/null && { ok "$t"; new="$new $t"; } || bad "profile $t"
+    # Through cat: `adb push` may not write into another app's folder.
+    adb shell "mkdir -p $J/templates/$t && chmod 755 $J/templates/$t && cat > $J/templates/$t/config.json && chmod 644 $J/templates/$t/config.json" < "config/j2me-templates/$t/config.json"
+    if adb shell cat "$J/templates/$t/config.json" </dev/null 2>/dev/null | cmp -s - "config/j2me-templates/$t/config.json"; then ok "$t"; new="$new $t"
+    else adb shell "rm -f $J/templates/$t/config.json; rmdir $J/templates/$t" </dev/null 2>/dev/null; bad "profile $t"; fi
   done
   [ -z "$new" ] || [ "$ROOTED" = 0 ] || root <<EOF
 cd /data/media/0/Android/data/ru.playsoftware.j2meloader/files/templates && for t in$new; do chown -R $own \$t; chmod 2770 \$t; chmod 660 \$t/config.json; done; chown $own .; chmod 2770 .
