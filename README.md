@@ -64,8 +64,9 @@ Turn the phone on → **1 Games** (or `games` in Termux) → a game → a mode:
 - **Neoclassic** — the same with the stair-steps of drawn pictures rounded; 3D games get
   plain smoothing. It does not make games faster.
 
-The last game and its mode are remembered: OK twice goes on. **Saved games** in the same
-menu makes a copy, or brings back one game or all of them.
+The last game and its mode are remembered: OK twice goes on. Leave a game, and you are back
+in the list. **Saved games** in the same menu makes a copy, or brings back one game or all
+of them.
 
 The phone decides the settings when you start a game:
 
@@ -82,8 +83,8 @@ own values for a game, add a line to `config/j2me-games.tsv` and run `install.sh
 Settings the menu replaced are kept on the phone (`/data/adb/j2me-menu/state/previous`).
 
 While the menu is open the screen stays upright, because on its side Termux loses the
-keys; your rotation setting comes back when it closes, or after five minutes without a
-key. The on-screen keyboard is put away: tap the terminal to bring it up.
+keys; your rotation setting comes back during a game, when the menu closes, or after five
+minutes without a key. The on-screen keyboard is put away: tap the terminal to bring it up.
 
 ### The start screen
 

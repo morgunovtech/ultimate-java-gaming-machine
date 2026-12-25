@@ -9,7 +9,7 @@ SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
 SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
 LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game last
 TAB=$'\t'
-PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that a game is open now
+PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that the owner is in a game or in another app
 export LANG=${LANG:-en_US.UTF-8}
 
 # ---- Every word the user sees. %s is where a value goes.
@@ -68,7 +68,14 @@ remember() {
   { [ ! -f "$LAST" ] || awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 != g' "$LAST" "$2"; printf '%s\t%s\n' "$1" "$2"; } > "$LAST.new" && mv "$LAST.new" "$LAST"
 }
 
-# launch FOLDER NAME — asks for the mode, starts the game and ends the menu; comes back when it was not started.
+# playing — the menu stays under the open game and comes back when the game is left. Until then the screen may turn.
+# When the game ended behind another app, nobody waits for the menu: it ends.
+playing() {
+  root "$SCREEN" as-was >/dev/null
+  [ "$(root "$SET" wait)" = menu ] || { clear; exit "$PLAYING"; }
+}
+
+# launch FOLDER NAME — asks for the mode and starts the game; comes back when the game is left or was not started.
 launch() {
   local m out rc
   m=$(pick "$2" "$(last_mode "$1")" classic "$S_CLASSIC" neo "$S_NEO" back "$S_BACK") || return
@@ -81,7 +88,7 @@ launch() {
     sure "$(say "$S_ASIS" "$(why "$out")")" || return
     out=$(root "$SET" play asis "$1"); rc=$?
   fi
-  [ $rc = 0 ] && { clear; exit "$PLAYING"; }
+  [ $rc != 0 ] || { playing; return; }
   tell "$(say "$S_FAILED" "$(why "$out")")"
 }
 
@@ -138,7 +145,7 @@ while :; do
   [ -z "$first" ] || top+=(last "$(say "$S_GO_ON" "${names[first]}")")
   k=$(pick "$S_TITLE" "${top[0]:-0}" "${top[@]}" saves "$S_SAVES" exit "$S_EXIT" "${items[@]}") || break
   case $k in
-    open) root "$SET" back >/dev/null; clear; exit "$PLAYING";;
+    open) root "$SET" back >/dev/null; playing;;
     last) launch "${folders[first]}" "${names[first]}";;
     saves) saves;;
     exit) break;;

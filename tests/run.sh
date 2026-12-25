@@ -37,6 +37,50 @@ J2ME_FILES=$E sh scripts/j2me-set.sh undo > /dev/null; is "undo without settings
 
 J2ME_FILES=$T/closed/Android/data/x/files sh scripts/j2me-set.sh undo > /dev/null 2>&1; is "undo: a closed storage is a failure" "$?" 1
 
+# --- leaving a game. Time is a stand-in: each `sleep` takes the next line of the plan, "GAME TERMUX" — their scores, "-" is gone
+export W=$T/wait; mkdir -p "$W/bin" "$W/proc"
+cat > "$W/bin/sleep" <<'C'
+#!/bin/sh
+read -r g t < "$W/plan" || { echo "the plan is over" >&2; kill "$PPID"; exit 1; }
+sed 1d "$W/plan" > "$W/plan.new"; mv "$W/plan.new" "$W/plan"
+put() { rm -rf "$W/proc/$1"; [ "$2" = - ] || { mkdir "$W/proc/$1"; echo "$2" > "$W/proc/$1/oom_score_adj"; }; }
+put 11 "$g"; put 22 "$t"
+C
+cat > "$W/bin/pidof" <<'C'
+#!/bin/sh
+case $1 in *:midlet) p=11;; *) p=22;; esac; [ -d "$W/proc/$p" ] && echo $p
+C
+cat > "$W/bin/am" <<'C'
+#!/bin/sh
+echo "$*" >> "$W/am"
+C
+chmod +x "$W/bin/"*
+# left PLAN... — what `wait` says, and how many times it called Termux
+left() { printf '%s\n' "$@" > "$W/plan"; : > "$W/am"; PATH=$W/bin:$PATH sleep; echo "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh wait) $(grep -c TermuxActivity "$W/am")"; }
+is "wait: the game ended on the screen" "$(left '900 0' '0 200' '0 200' '- 0' '- 0')" "menu 1"
+is "wait: its window went a moment before it" "$(left '0 200' '700 0' '- 0' '- 0')" "menu 1"
+is "wait: left with Home, ended later" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '- 200' '- 200')" "away 0"
+is "wait: left with Home, then Termux was opened" "$(left '0 200' '700 200' '700 200' '700 200' '700 0' '700 0')" "menu 0"
+is "wait: Home, back into the game, ended there" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '0 200' '- 0' '- 0')" "menu 1"
+is "wait: one game started another" "$(left '0 200' '- 0' '0 200' '- 0' '- 0')" "menu 1"
+
+# --- the menu stays under the game. `dialog` answers from a list, the root part is a stand-in
+export N=$T/menu; mkdir -p "$N/bin" "$N/home"; cp scripts/j2me-menu "$N/"
+cat > "$N/qin-root.sh" <<'C'
+SCREEN=screen; root_open() { :; }
+root() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *" list") printf 'g1\tGame\n';; *" wait") cat "$N/left";; esac; }
+C
+cat > "$N/bin/dialog" <<'C'
+#!/bin/sh
+case "$*" in *--menu*) sed -n 1p "$N/keys"; sed 1d "$N/keys" > "$N/keys.new"; mv "$N/keys.new" "$N/keys";; esac
+C
+printf '#!/bin/sh\n' > "$N/bin/clear"; chmod +x "$N/bin/"*
+# menu LEFT KEY... — the end of the menu and how many times it showed the list
+menu() { echo "$1" > "$N/left"; shift; printf '%s\n' "$@" > "$N/keys"; : > "$N/log"; HOME=$N/home PATH=$N/bin:$PATH QIN_START=1 QIN_ROOT='' J2ME_SET=set bash "$N/j2me-menu" > /dev/null; echo "$? $(grep -c '^set list' "$N/log")"; }
+is "menu: back in the list after the game" "$(menu menu 0 classic exit)" "0 2"
+is "menu: the screen may turn during the game, not after it" "$(grep -E 'as-was|wait|upright' "$N/log" | tr '\n' ,)" "screen upright,screen as-was,set wait,screen upright,"
+is "menu: ends when the game ended behind another app" "$(menu away 0 classic exit)" "10 1"
+
 # --- saves: restore into an emulator that has saved nothing yet, then over saves that are there
 M=$T/media; X=$M/Android/data/ru.playsoftware.j2meloader/files; mkdir -p "$X" "$M/Documents/j2me-saves" "$T/a/data/game" "$T/sbin"
 echo old > "$T/a/data/game/rms"; tar -czf "$M/Documents/j2me-saves/saves-1.tar.gz" -C "$T/a" data
