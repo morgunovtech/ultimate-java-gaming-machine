@@ -1,8 +1,8 @@
 # Files of https://github.com/morgunovtech/qin-f22pro-toolkit that the installer uses: the commit, then SHA-256 and path.
-commit 89853baaa1a6392639c04d0d80c7f6d6e4b2ecf8
-e19e24347aeb0ff2afc2473527d3c1582b19f8d613f23ec69622aed4c25ce8c8  scripts/qin-host.sh
+commit 3d2426f95a36cfe31a9926f5548f6292db42f468
+8e1bf729bfbc7f5de2a7dd8001c63d8315081a8c292d74e935b959250c25120e  scripts/qin-host.sh
 ff0fa12fbe8642f3b89c1d0f481edd1eed2a23e2b616c4f437e27f36c89e4d0a  scripts/qin-root.sh
-edb009b5088f1abf3bf50725a041df564d4d1883fcab681aa9143b68260e79b1  scripts/qin-screen.sh
+b5e9813654647cf9ef11da5f2e890c561ba106d207e547d7a48b1f666e61fa2e  scripts/qin-screen.sh
 182c585cea82c6131bf4d559f34a0e3ce4524b7127c46c113e6bd4e849a33cec  scripts/qin-start
 b0ff5db42cdff37906adc5d6c6f07a553933674e6f4ea90a97d6b7554463681a  scripts/qin-start-boot.sh
 d81eefa4e1c601a8b0e1f9b03b578ad0f57fa5c7ba85a71dbbcb25daa90ab166  config/apps.tsv
