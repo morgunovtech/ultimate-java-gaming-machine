@@ -5,9 +5,11 @@
 #   list                                       installed games: FOLDER <tab> name
 #   set [--neo|--classic] [--apply] [GAME...]  settings for the games named, or for all (dry-run unless --apply)
 #   play neo|classic GAME                      settings for one game, then start it; a game that is open is closed.
-#                                              Exit 3: the settings were not written, nothing was started
+#                                              Exit 3: the settings were not written, nothing was started;
+#                                              4: started, but it did not stay on the screen
 #   play asis GAME                             start it with the settings it has
-#   open                                       "yes" when a game is open (perhaps behind other windows)
+#   open                                       "yes" when a game is open (perhaps behind other windows); its folder on
+#                                              the next line, when Android tells it
 #   back | close                               show the game that is open | close it
 #   wait                                       until the open game is left. "menu": it ended on the screen (Termux is
 #                                              brought back), or Termux is on the screen; "away": it ended in the
@@ -229,6 +231,19 @@ crashed() {
 }
 
 is_open() { "$SYS/pidof" $P:midlet >/dev/null; }
+which_open() { "$SYS/dumpsys" activity activities 2>/dev/null </dev/null | sed -n "s|.*Intent {.* dat=[^ ]*/converted/\(.*\) cmp=$P/javax.microedition.shell.MicroActivity.*|\1|p" | head -1; }
+
+# stayed — the game has been on the screen for three seconds: it opened, and did not fall at once. Ten seconds to appear.
+stayed() {
+  i=0; on=0
+  while p=$("$SYS/pidof" $P:midlet); do
+    if shown "${p%% *}"; then on=$((on+1)); fi
+    [ $on -lt 6 ] || return 0
+    i=$((i+1)); [ $i -lt 26 ] || return 1
+    sleep 0.5
+  done
+  return 1
+}
 
 play() {
   MODE=$1; APPLY=1; g=$2
@@ -244,6 +259,7 @@ play() {
   crashed   # one from before is not about this game
   "$SYS/am" start -a android.intent.action.DEFAULT -n $P/.config.ConfigActivity -d "$SEEN/converted/$g" --es midletName "$(title "$g")" >/dev/null 2>&1
   i=0; until is_open; do i=$((i+1)); [ $i -le 10 ] || { echo "the game did not start"; return 1; }; sleep 1; done
+  stayed || return 4
 }
 
 # shown PID — its window is on the screen: Android gives such a process the score 0.
@@ -322,7 +338,7 @@ case $cmd in
   list) list;;
   set) set_games "$@";;
   play) [ -n "${2:-}" ] || die "play neo|classic|asis GAME"; play "$1" "$2";;
-  open) is_open && echo yes;;
+  open) is_open && { echo yes; which_open; };;
   close) "$SYS/am" force-stop $P;;
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
   wait) w=$(wait_game); if crashed && [ "$w" = menu ]; then echo crash; else echo "$w"; fi;;

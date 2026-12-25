@@ -92,19 +92,53 @@ is "reports off: a part that does not go off brings all back" "$(FAILS='disable 
 export N=$T/menu; mkdir -p "$N/bin" "$N/home"; cp scripts/j2me-menu "$N/"
 cat > "$N/qin-root.sh" <<'C'
 SCREEN=screen; root_open() { :; }
-root() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *" list") printf 'g1\tGame\n';; *" wait") cat "$N/left";; esac; }
+# As the real one: the answer has no newline at its end.
+root() { local o s; o=$(answer "$@"); s=$?; printf %s "$o"; return $s; }
+answer() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *"saves.sh list") printf 'saves-2026-01-02_030405.tar.gz\t1K\nsaves-2026-01-01_030405.tar.gz\t1K\n';; *"saves.sh games "*) printf 'g1\ng2\n';; *" list") printf 'g1\tGame\ng2\tIt\x27s two\n';; *" wait") cat "$N/left";; *" open") cat "$N/open" 2>/dev/null; [ ! -e "$N/once" ] || rm -f "$N/open";; "set play "*) return "$(cat "$N/rc" 2>/dev/null || echo 0)";; esac; }
 C
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "dialog $*" >> "$N/log"\n' > "$N/bin/dialog"
 printf '#!/bin/sh\n' > "$N/bin/clear"; chmod +x "$N/bin/"*
 # menu LEFT KEYS — the end of the menu and how many times it showed the list
 DOWN=$'\033[B'
-menu() { echo "$1" > "$N/left"; printf '%s' "$2" > "$N/keys"; rm -rf "${N:?}/home"; mkdir "$N/home"; : > "$N/log"; HOME=$N/home PATH=$N/bin:$PATH QIN_START=1 QIN_ROOT='' J2ME_SET=set bash "$N/j2me-menu" < "$N/keys" > /dev/null; echo "$? $(grep -c '^set list' "$N/log")"; }
-is "menu: back in the list after the game" "$(menu menu $'\n\n'"$DOWN$DOWN"$'\n')" "0 2"
+menu() { echo "$1" > "$N/left"; printf '%s' "$2" > "$N/keys"; rm -rf "${N:?}/home"; mkdir -p "$N/home/.config/j2me-menu"; [ -z "${WAS:-}" ] || printf '%b' "$WAS" > "$N/home/.config/j2me-menu/last"; : > "$N/log"; HOME=$N/home PATH=$N/bin:$PATH QIN_START=1 QIN_ROOT='' J2ME_SET=set bash "$N/j2me-menu" < "$N/keys" > /dev/null; echo "$? $(grep -c '^set list' "$N/log")"; }
+is "menu: back in the list after the game" "$(menu menu $'\n'"$DOWN$DOWN"$'\n')" "0 2"
 is "menu: the screen stays upright under the game" "$(grep -E 'as-was|wait|upright' "$N/log" | tr '\n' ,)" "screen upright,set wait,screen upright,"
-is "menu: ends when the game ended behind another app" "$(menu away "4"$'\n\n')" "10 1"
+is "menu: ends when the game ended behind another app" "$(menu away "4"$'\n')" "10 1"
 is "menu: the phone's settings are given back at the end" "$(grep -c 'mode.sh watch' "$N/log") $(tail -1 "$N/log" | grep -c 'mode.sh off')" "2 1"
-is "menu: a game that failed is named so, and the list is back" "$(menu crash "4"$'\n\n'"0$DOWN$DOWN"$'\n') $(grep -c '^dialog.*error' "$N/log")" "0 2 1"
+is "menu: a game that failed is named so, and the list is back" "$(menu crash "4"$'\n'"0$DOWN$DOWN"$'\n') $(grep -c '^dialog.*error' "$N/log")" "0 2 1"
+
+# One OK starts a game. EXIT leaves the list, where its first line is a game that can be started again.
+EXIT="0$DOWN$DOWN"$'\n'; last() { tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/last"; }
+played() { grep -E '^set (play|back)|^dialog .*--yesno' "$N/log" | sed 's/^dialog.*--defaultno.*/asked, no is first/; s/^dialog.*/asked/' | tr '\n' ,; }
+WAS='neo\tg2\nclassic\tg1\n'; export WAS
+menu menu $'\n'"$EXIT" > /dev/null; is "menu: one OK starts the last game in its mode" "$(played)$(last)" "set play classic g1,neo g2,classic g1,"
+menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game in its own mode; it is the last one now" "$(played)$(last)" "set play neo g2,classic g1,neo g2,"
+echo 1 > "$N/rc"; menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: a game that did not start does not become the last" "$(played)$(last)" "set play neo g2,neo g2,classic g1,"
+echo 4 > "$N/rc"; menu crash "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: nor does one that fell at once" "$(played)$(last)$(grep -c '^dialog.*error' "$N/log")" "set play neo g2,neo g2,classic g1,1"
+rm "$N/rc"
+menu menu "#4$DOWN*"$'\n'"$EXIT" > /dev/null; is "menu: # and * change the mode, and start nothing" "$(played)$(tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/modes")" "set play classic g2,neo g1,classic g2,"
+menu menu "$DOWN#$DOWN"$'\n' > /dev/null; is "menu: lines that are not games have no mode" "$([ -e "$N/home/.config/j2me-menu/modes" ] || echo none)" none
+printf 'yes\ng1\n' > "$N/open"
+menu menu "4"$'\n'"$EXIT" > /dev/null; is "menu: the open game is shown, not started anew" "$(played)" "set back,"
+menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game asks first, and no is the answer at hand" "$(played)" "asked, no is first,set play neo g2,"
+echo yes > "$N/open"; menu menu "4"$'\n'"0$DOWN$EXIT" > /dev/null; is "menu: Android does not say which game is open: ask" "$(played)" "asked, no is first,set play classic g1,"
+printf 'yes\ng1\n' > "$N/open"; : > "$N/once"; menu menu $'\n'"$EXIT" > /dev/null; is "menu: the open game ended behind the list: nothing is called back" "$(played)$(grep -c '^set list' "$N/log")" 2
+rm "$N/once"; WAS=''; menu menu $'\n'"$EXIT" > /dev/null; is "menu: the first game ever: classic" "$(played)" "set play classic g1,"
+menu menu "0"$'\n'"$DOWN"$'\n'"$DOWN"$'\n'"$DOWN$DOWN"$'\n'"$DOWN$DOWN"$'\n'"0$DOWN"$'\n' > /dev/null
+is "menu: the last copy and the last game in it can be chosen" "$(grep -o 'restore .*' "$N/log")" "restore saves-2026-01-01_030405.tar.gz g2"
+unset WAS
+
+# --- starting a game: it is open when it has stayed on the screen. The plan of `sleep` is as above
+cat > "$W/front" <<'C'
+          Intent { act=android.intent.action.MAIN dat=/storage/emulated/0/Android/data/ru.playsoftware.j2meloader/files/converted/Assassin's Creed II cmp=ru.playsoftware.j2meloader/javax.microedition.shell.MicroActivity (has extras) }
+C
+rm -rf "$W/proc/11"; mkdir "$W/proc/11"
+is "open: which game" "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin sh scripts/j2me-set.sh open | tr '\n' ,)" "yes,Assassin's Creed II,"
+start() { printf '%s\n' "$@" > "$W/plan"; PATH=$W/bin:$PATH sleep; PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh play asis old > /dev/null 2>&1; echo $?; }
+is "play: slow to appear, then stays" "$(start '- 0' '- 0' '900 0' '900 0' '0 200' '0 200' '0 200' '0 200' '0 200' '0 200' '0 200')" 0
+is "play: falls after two seconds" "$(start '- 0' '0 200' '0 200' '0 200' '0 200' '- 0' '- 0')" 4
+is "play: its process never comes" "$(start '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0' '- 0')" 1
 
 # --- games mode: settings of the phone are kept once, and given back
 export G=$T/mode; mkdir -p "$G/bin" "$G/set" "$G/proc"
