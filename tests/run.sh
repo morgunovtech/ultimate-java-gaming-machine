@@ -221,6 +221,18 @@ back() { PATH="$T/sbin:$PATH" J2ME_MEDIA=$M J2ME_SAVES_WORK=$T/work J2ME_SAVES_L
 back; is "saves: restored where there was no folder" "$? $(cat "$X/data/game/rms")" "0 old"
 echo new > "$X/data/game/rms"; back; is "saves: restored, the present ones copied first" "$? $(cat "$X/data/game/rms") $(for a in "$M"/Documents/j2me-saves/saves-2*; do tar -xzOf "$a" data/game/rms; done)" "0 old new"
 
+# A copy that cannot be trusted changes nothing: the saves there now stay as they are.
+B=$M/Documents/j2me-saves/saves-1.tar.gz; cp "$B" "$T/good.tar.gz"
+refused() { echo mine > "$X/data/game/rms"; back; is "saves: $1" "$? $(cat "$X/data/game/rms") $(tail -1 "$T/out")" "1 mine $2"; }
+head -c 60 "$T/good.tar.gz" > "$B"; refused "a copy cut in half is refused" "the copy is damaged"
+(cd "$T/a" && ln -s /etc/hosts data/game/link && tar -czf "$B" data; rm data/game/link); refused "a copy with a link is refused" "the copy has links or devices"
+(cd "$T/a" && ln data/game/rms data/game/twin && tar -czf "$B" data; rm data/game/twin); refused "a copy with a hard link is refused" "the copy has links or devices"
+(cd "$T/a" && echo x > other && tar -czf "$B" data other; rm other); refused "a copy with something else is refused" "the copy has something besides saves"
+cp "$T/good.tar.gz" "$B"
+# The power went off between the two moves of a restore: the only copy of the saves lies in the work folder.
+mkdir -p "$T/work/restore/old/lost"; echo only > "$T/work/restore/old/lost/rms"; back
+is "saves: what an interrupted restore left is kept" "$? $(cat "$T"/work/kept-*/lost/rms) $(cat "$X/data/game/rms")" "0 only old"
+
 # --- files of the other project: a changed one is refused
 c=$(sed -n 's/^commit //p' config/toolkit.pin)
 is "pin: a full commit" "${#c}" 40

@@ -1,6 +1,7 @@
 // Smooth outlines: where two neighbours of a game pixel agree and it does not, the corner
-// between them is cut at 45 degrees, so staircases become lines. Each screen pixel is the
-// mean of four points, which also evens out the uneven 240 -> 640 scale.
+// between them is cut at 45 degrees, so staircases become lines. A screen pixel that lies on a
+// border of game pixels is divided there, and each part counts by its area: at 240 -> 640 a line
+// one game pixel wide is 2.67 pixels wherever it stands, and does not flicker when it moves.
 // Needs ScreenFilter=false. MIT, qin-f22pro-toolkit.
 precision highp float;
 uniform sampler2D sampler0;
@@ -31,7 +32,14 @@ vec3 at(vec2 p) {
 
 void main() {
     vec2 p = v_texcoord0 / u_texelDelta;
-    vec2 o = 0.25 * u_pixelDelta / u_texelDelta;
-    vec3 sum = at(p + vec2(-o.x, -o.y)) + at(p + vec2(o.x, -o.y)) + at(p + vec2(-o.x, o.y)) + at(p + o);
-    gl_FragColor = vec4(0.25 * sum, 1.0);
+    vec2 size = min(u_pixelDelta / u_texelDelta, vec2(1.0));
+    vec2 a = p - 0.5 * size;
+    vec2 e = p + 0.5 * size;
+    vec2 b = floor(e);
+    // No border inside: halves.
+    b = mix(p, b, step(a, b));
+    vec2 l = 0.5 * (a + b);
+    vec2 r = 0.5 * (b + e);
+    vec2 w = (e - b) / size;
+    gl_FragColor = vec4(mix(mix(at(l), at(vec2(r.x, l.y)), w.x), mix(at(vec2(l.x, r.y)), at(r), w.x), w.y), 1.0);
 }

@@ -4,6 +4,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- One OK starts a game. Its mode stands under the title of the list, and `*` or `#` changes
+  it; every game keeps its own.
+- The first line leads back to the game that is still open. Choosing that game in the list
+  does the same and never closes it. Another game asks first, with No at hand.
+- Neoclassic, drawn games: lines keep one thickness wherever they stand. At 240 → 640 a line
+  one game pixel wide was 2.5 or 3 screen pixels, now it is 2.67.
+
+### Fixed
+- The last game of the list and the oldest copy of the saves were missing from the menu.
+- A game that did not start no longer takes the place of the last one played.
+
 ## [1.1.0] — 2026-12-25
 
 ### Added
