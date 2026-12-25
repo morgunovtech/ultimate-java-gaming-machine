@@ -10,7 +10,7 @@
 #   open                                       "yes" when a game is open (perhaps behind other windows)
 #   back | close                               show the game that is open | close it
 #   wait                                       until the open game is left. "menu": it ended on the screen (Termux is
-#                                              brought back), or Termux was opened over it; "away": it ended in the
+#                                              brought back), or Termux is on the screen; "away": it ended in the
 #                                              background, and whoever went on to another app stays there
 #   undo                                       every game gets back the settings it had before the first change here
 #
@@ -226,6 +226,8 @@ play() {
 # shown PID — its window is on the screen: Android gives such a process the score 0.
 shown() { a=''; { read -r a < "$PROC/$1/oom_score_adj"; } 2>/dev/null; [ "$a" = 0 ]; }
 
+termux_shown() { t=$("$SYS/pidof" com.termux) && shown "${t%% *}"; }
+
 # Looks twice a second, with next to no work for the processor: the game needs it.
 wait_game() {
   seen=no; off=0   # was the game on the screen; for how many looks it has not been since
@@ -235,14 +237,16 @@ wait_game() {
       if shown "$p"; then seen=yes; off=0; else off=$((off+1)); fi
       # A game needs a moment to appear, and one that ends is off the screen a moment before its process is gone.
       if [ $off -ge 20 ] || { [ $seen = yes ] && [ $off -ge 3 ]; }; then
-        t=$("$SYS/pidof" com.termux) && shown "${t%% *}" && { echo menu; return; }
+        termux_shown && { echo menu; return; }
       fi
       sleep 0.5
     done
     sleep 0.5   # a game may start another one in its place
   done
-  [ $off -le 4 ] || { echo away; return; }
-  # Termux is right under the game and comes up by itself; this is for when it does not.
+  # Termux is right under the game and comes up by itself; so it does when the game never showed itself.
+  termux_shown && { echo menu; return; }
+  # Not there: it is called only if the game was on the screen a look ago. Longer than that, the owner had left it.
+  [ $off -le 1 ] || { echo away; return; }
   "$SYS/am" start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
   echo menu
 }

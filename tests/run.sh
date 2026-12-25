@@ -57,12 +57,15 @@ C
 chmod +x "$W/bin/"*
 # left PLAN... — what `wait` says, and how many times it called Termux
 left() { printf '%s\n' "$@" > "$W/plan"; : > "$W/am"; PATH=$W/bin:$PATH sleep; echo "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh wait) $(grep -c TermuxActivity "$W/am")"; }
-is "wait: the game ended on the screen" "$(left '900 0' '0 200' '0 200' '- 0' '- 0')" "menu 1"
-is "wait: its window went a moment before it" "$(left '0 200' '700 0' '- 0' '- 0')" "menu 1"
+is "wait: the game ended on the screen" "$(left '900 0' '0 200' '0 200' '- 0' '- 0')" "menu 0"
+is "wait: its window went a moment before it" "$(left '0 200' '700 0' '- 0' '- 0')" "menu 0"
+is "wait: Termux did not come up by itself" "$(left '0 200' '0 200' '- 200' '- 200')" "menu 1"
+is "wait: the game never showed itself" "$(left '900 0' '900 0' '900 0' '900 0' '900 0' '900 0' '- 0' '- 0')" "menu 0"
+is "wait: left with Home, ended at once" "$(left '0 200' '700 200' '700 200' '- 200' '- 200')" "away 0"
 is "wait: left with Home, ended later" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '- 200' '- 200')" "away 0"
 is "wait: left with Home, then Termux was opened" "$(left '0 200' '700 200' '700 200' '700 200' '700 0' '700 0')" "menu 0"
-is "wait: Home, back into the game, ended there" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '0 200' '- 0' '- 0')" "menu 1"
-is "wait: one game started another" "$(left '0 200' '- 0' '0 200' '- 0' '- 0')" "menu 1"
+is "wait: Home, back into the game, ended there" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '0 200' '- 0' '- 0')" "menu 0"
+is "wait: one game started another" "$(left '0 200' '- 0' '0 200' '- 0' '- 0')" "menu 0"
 
 # --- the menu stays under the game. `dialog` answers from a list, the root part is a stand-in
 export N=$T/menu; mkdir -p "$N/bin" "$N/home"; cp scripts/j2me-menu "$N/"
