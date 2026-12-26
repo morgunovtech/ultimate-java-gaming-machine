@@ -22,7 +22,10 @@ echo save > "$J2ME_FILES/data/old/rms"; echo mine > "$J2ME_FILES/shaders/mine.fs
 before=$(jq -cS . "$J2ME_FILES/configs/old/config.json")
 sh scripts/j2me-set.sh set --neo --apply > "$T/out" && { echo "FAIL  a broken settings file was not reported"; F=1; }
 is "settings changed" "$(jq -r '"\(.ScreenWidth) \(.Shader.fragment)"' "$J2ME_FILES/configs/old/config.json")" "176 qin-smooth.fsh"
-sh scripts/j2me-set.sh set --classic --apply > /dev/null; sh scripts/j2me-set.sh set --neo --apply > /dev/null
+modes() { sh scripts/j2me-set.sh list | cut -f1,3 | tr '\t\n' ' ,'; }
+is "list: the mode is what the settings say, none for a broken file" "$(modes)" "broken ,new neo,old neo,"
+sh scripts/j2me-set.sh set --classic --apply > /dev/null; is "list: classic after set --classic" "$(modes)" "broken ,new classic,old classic,"
+sh scripts/j2me-set.sh set --neo --apply > /dev/null
 sh scripts/j2me-set.sh undo > "$T/out" || { cat "$T/out"; F=1; }
 is "undo: the first settings are back" "$(jq -cS . "$J2ME_FILES/configs/old/config.json")" "$before"
 is "undo: a game without earlier settings keeps its own, without our filter" "$(jq -r '"\(.ScreenWidth) \(.Shader)"' "$J2ME_FILES/configs/new/config.json")" "176 null"
@@ -89,12 +92,12 @@ is "reports on: the window comes first" "$(reports on 1)" "0 0 enable CrashRepor
 is "reports off: a part that does not go off brings all back" "$(FAILS='disable CrashReportDialog' reports off 1)" "1 0 disable JobSenderService"
 
 # --- the menu stays under the game. `dialog` answers from a list, the root part is a stand-in
-export N=$T/menu; mkdir -p "$N/bin" "$N/home"; cp scripts/j2me-menu "$N/"
+export N=$T/menu; mkdir -p "$N/bin" "$N/home"; : > "$N/modes"; cp scripts/j2me-menu "$N/"
 cat > "$N/qin-root.sh" <<'C'
 SCREEN=screen; root_open() { :; }
 # As the real one: the answer has no newline at its end.
 root() { local o s; o=$(answer "$@"); s=$?; printf %s "$o"; return $s; }
-answer() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *"saves.sh list") printf 'saves-2026-01-02_030405.tar.gz\t1K\nsaves-2026-01-01_030405.tar.gz\t1K\n';; *"saves.sh games "*) printf 'g1\ng2\n';; *" list") printf 'g1\tGame\ng2\tIt\x27s two\n';; *" wait") cat "$N/left";; *" open") cat "$N/open" 2>/dev/null; [ ! -e "$N/once" ] || rm -f "$N/open";; "set play "*) return "$(cat "$N/rc" 2>/dev/null || echo 0)";; esac; }
+answer() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *"saves.sh list") printf 'saves-2026-01-02_030405.tar.gz\t1K\nsaves-2026-01-01_030405.tar.gz\t1K\n';; *"saves.sh games "*) printf 'g1\ng2\n';; *" list") printf 'g1\tGame\t%s\ng2\tIt\x27s two\t%s\n' $(cat "$N/modes");; *" wait") cat "$N/left";; *" open") cat "$N/open" 2>/dev/null; [ ! -e "$N/once" ] || rm -f "$N/open";; "set play "*) return "$(cat "$N/rc" 2>/dev/null || echo 0)";; esac; }
 C
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "dialog $*" >> "$N/log"\n' > "$N/bin/dialog"
@@ -111,20 +114,23 @@ is "menu: a game that failed is named so, and the list is back" "$(menu crash "4
 # One OK starts a game. EXIT leaves the list, where its first line is a game that can be started again.
 EXIT="0$DOWN$DOWN"$'\n'; last() { tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/last"; }
 played() { grep -E '^set (play|back)|^dialog .*--yesno' "$N/log" | sed 's/^dialog.*--defaultno.*/asked, no is first/; s/^dialog.*/asked/' | tr '\n' ,; }
-WAS='neo\tg2\nclassic\tg1\n'; export WAS
+WAS='neo\tg2\nclassic\tg1\n'; export WAS; echo classic neo > "$N/modes"
 menu menu $'\n'"$EXIT" > /dev/null; is "menu: one OK starts the last game in its mode" "$(played)$(last)" "set play classic g1,neo g2,classic g1,"
 menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game in its own mode; it is the last one now" "$(played)$(last)" "set play neo g2,classic g1,neo g2,"
 echo 1 > "$N/rc"; menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: a game that did not start does not become the last" "$(played)$(last)" "set play neo g2,neo g2,classic g1,"
 echo 4 > "$N/rc"; menu crash "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: nor does one that fell at once" "$(played)$(last)$(grep -c '^dialog.*error' "$N/log")" "set play neo g2,neo g2,classic g1,1"
 rm "$N/rc"
-menu menu "#4$DOWN*"$'\n'"$EXIT" > /dev/null; is "menu: # and * change the mode, and start nothing" "$(played)$(tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/modes")" "set play classic g2,neo g1,classic g2,"
+menu menu "#4$DOWN*"$'\n'"$EXIT" > /dev/null; is "menu: # and * change the mode, and start nothing" "$(played)$(tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/modes")" "set play classic g2,neo g1,"
+menu menu "#"$'\n'"$EXIT" > /dev/null; is "menu: a mode that was played is in the settings, not in the list of choices" "$(played)$(wc -c < "$N/home/.config/j2me-menu/modes" | tr -d ' ')" "set play neo g1,0"
+echo neo classic > "$N/modes"; menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: a mode set from a computer is kept, whatever was played before" "$(played)" "set play classic g2,"
+menu menu $'\n'"$EXIT" > /dev/null; is "menu: also for the last game" "$(played)" "set play neo g1,"; echo classic neo > "$N/modes"
 menu menu "$DOWN#$DOWN"$'\n' > /dev/null; is "menu: lines that are not games have no mode" "$([ -e "$N/home/.config/j2me-menu/modes" ] || echo none)" none
 printf 'yes\ng1\n' > "$N/open"
 menu menu "4"$'\n'"$EXIT" > /dev/null; is "menu: the open game is shown, not started anew" "$(played)" "set back,"
 menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game asks first, and no is the answer at hand" "$(played)" "asked, no is first,set play neo g2,"
-echo yes > "$N/open"; menu menu "4"$'\n'"0$DOWN$EXIT" > /dev/null; is "menu: Android does not say which game is open: ask" "$(played)" "asked, no is first,set play classic g1,"
+echo yes > "$N/open"; menu menu "4"$'\n'"0$DOWN$EXIT" > /dev/null; is "menu: Android does not say which game is open: ask, and say it may be this one" "$(played)$(grep -c 'perhaps this very one' "$N/log")" "asked, no is first,set play classic g1,1"
 printf 'yes\ng1\n' > "$N/open"; : > "$N/once"; menu menu $'\n'"$EXIT" > /dev/null; is "menu: the open game ended behind the list: nothing is called back" "$(played)$(grep -c '^set list' "$N/log")" 2
-rm "$N/once"; WAS=''; menu menu $'\n'"$EXIT" > /dev/null; is "menu: the first game ever: classic" "$(played)" "set play classic g1,"
+rm "$N/once"; WAS=''; : > "$N/modes"; menu menu $'\n'"$EXIT" > /dev/null; is "menu: the first game ever: classic" "$(played)" "set play classic g1,"
 menu menu "0"$'\n'"$DOWN"$'\n'"$DOWN"$'\n'"$DOWN$DOWN"$'\n'"$DOWN$DOWN"$'\n'"0$DOWN"$'\n' > /dev/null
 is "menu: the last copy and the last game in it can be chosen" "$(grep -o 'restore .*' "$N/log")" "restore saves-2026-01-01_030405.tar.gz g2"
 unset WAS

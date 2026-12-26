@@ -8,9 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - One OK starts a game. Its mode stands under the title of the list, and `*` or `#` changes
-  it; every game keeps its own.
+  it; every game keeps its own, also one set from a computer with `games.sh set`.
 - The first line leads back to the game that is still open. Choosing that game in the list
-  does the same and never closes it. Another game asks first, with No at hand.
+  does the same and does not start it anew. Another game asks first, with No at hand; when
+  Android does not tell which game is open, the question says that it may be this one.
 - Neoclassic, drawn games: lines keep one thickness wherever they stand. At 240 → 640 a line
   one game pixel wide was 2.5 or 3 screen pixels, now it is 2.67.
 

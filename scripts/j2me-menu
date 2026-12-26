@@ -9,7 +9,7 @@ SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
 SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
 GAMES_MODE=${J2ME_MODE:-/data/adb/service.d/j2me-mode.sh}   # no pop-ups, no T9 in the list; given back at the end
 LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game that opened last
-MODES=$HOME/.config/j2me-menu/modes # MODE <tab> FOLDER, chosen in the list with * or #
+MODES=$HOME/.config/j2me-menu/modes # MODE <tab> FOLDER, chosen in the list with * or # and not written to the game yet
 TAB=$'\t'
 PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that the owner is in a game or in another app
 export LANG=${LANG:-en_US.UTF-8}
@@ -18,6 +18,7 @@ export LANG=${LANG:-en_US.UTF-8}
 S_TITLE='Games'; S_BACK_TO='Back to the open game'; S_BACK_IN='Back to: %s'; S_GO_ON='Start again: %s'; S_SAVES='Saved games'; S_EXIT='Exit'; S_BACK='Back'
 S_CLASSIC='# Classic'; S_NEO='# Neoclassic'; S_LATER=', next time'; S_WAIT='One moment…'; S_START='Starting: %s'
 S_CLOSE='The open game will be closed. What was not saved in it is lost.\n\nStart %s?'
+S_CLOSE_ANY='A game is open, perhaps this very one. It will be closed, and what was not saved in it is lost.\n\nStart %s?'
 S_ASIS='The settings were not written:\n%s\n\nStart the game as it is?'; S_FAILED='The game did not start.\n%s'
 S_CRASHED='The game closed with an error.\nWhat was not saved in it is lost.'
 S_NONE='No games in J2ME Loader yet.'; S_ROOT='Termux has no root access.\nOpen Magisk, Superuser, press + and tick Termux.'
@@ -32,6 +33,7 @@ case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
 S_TITLE='Игры'; S_BACK_TO='Вернуться в открытую игру'; S_BACK_IN='Вернуться: %s'; S_GO_ON='Запустить снова: %s'; S_SAVES='Сохранения'; S_EXIT='Выход'; S_BACK='Назад'
 S_CLASSIC='# Классика'; S_NEO='# Неоклассика'; S_LATER=', со след. раза'; S_WAIT='Минутку…'; S_START='Запускаю: %s'
 S_CLOSE='Открытая игра закроется. Что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
+S_CLOSE_ANY='Какая-то игра уже открыта, возможно, эта же. Она закроется, и что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
 S_ASIS='Настройки не записались:\n%s\n\nЗапустить игру как есть?'; S_FAILED='Игра не запустилась.\n%s'
 S_CRASHED='Игра закрылась с ошибкой.\nЧто в ней не сохранено, пропало.'
 S_NONE='В J2ME Loader пока нет игр.'; S_ROOT='У Termux нет прав root.\nОткройте Magisk, Superuser, нажмите + и отметьте Termux.'
@@ -131,18 +133,23 @@ why() { printf '%s\n' "$1" | grep . | tail -1 | sed 's/^ *MISS *//'; }
 
 # What root() gives has no newline at its end, so `read` calls the last line a failure: every loop over it looks at that line too.
 last_game() { tail -1 "$LAST" 2>/dev/null | cut -f2; }
-# modes_of — folders on stdin, the mode of each on stdout: what was chosen for it, or what it opened with; a game that is
-# new gets the mode of the newest one. One process for all games: the list must not wait.
+# modes_of — folders on stdin, the mode of each on stdout: what was chosen for it in the list, or else what its settings are
+# in (WRITTEN: they may have been changed from a computer); a game without settings gets the mode of the newest one.
+# One process for all games: the list must not wait.
+WRITTEN=''
 modes_of() {
-  { sed "s/^/L$TAB/" "$LAST"; sed "s/^/M$TAB/" "$MODES"; sed "s/^/G$TAB/"; } 2>/dev/null | awk -F '\t' '
+  { sed "s/^/L$TAB/" "$LAST"; printf '%s' "$WRITTEN"; sed "s/^/M$TAB/" "$MODES"; sed "s/^/G$TAB/"; } 2>/dev/null | awk -F '\t' '
     $1 == "G" {print ($2 in m ? m[$2] : new ? new : "classic"); next}
-    $2 == "neo" || $2 == "classic" {m[$3] = $2; if ($1 == "L") new = $2}'
+    $2 != "neo" && $2 != "classic" {next}
+    $1 == "L" {new = $2; next}
+    {m[$3] = $2}'
 }
 # put_mode FILE MODE FOLDER — one line for a game, the newest at the end.
 put_mode() {
   mkdir -p "${1%/*}"
-  { [ ! -f "$1" ] || G=$3 awk -F '\t' '$2 != ENVIRON["G"]' "$1"; printf '%s\t%s\n' "$2" "$3"; } > "$1.new" && mv "$1.new" "$1"
+  { drop_mode "$1" "$3"; printf '%s\t%s\n' "$2" "$3"; } > "$1.new" && mv "$1.new" "$1"
 }
+drop_mode() { [ ! -f "$1" ] || G=$2 awk -F '\t' '$2 != ENVIRON["G"]' "$1"; }
 # look_open — is a game open (OPEN), and which one (OPEN_GAME; empty when Android does not tell).
 look_open() { OPEN=$(root "$SET" open); OPEN_GAME=''; case $OPEN in yes$'\n'*) OPEN_GAME=${OPEN#*$'\n'}; OPEN=yes;; esac; }
 
@@ -165,16 +172,20 @@ go_back() { look_open; [ "$OPEN" = yes ] || return; root "$SET" back >/dev/null;
 # launch FOLDER NAME — starts the game in its mode; comes back when the game is left or was not started. A game that is
 # open is shown, not started anew. It becomes the last one only when it has stayed on the screen (exit 0 of `play`).
 launch() {
-  local m out rc
+  local m out rc ask=$S_CLOSE
   look_open
   [ "$OPEN" != yes ] || [ "$OPEN_GAME" != "$1" ] || { go_back; return; }
-  [ "$OPEN" != yes ] || sure "$(say "$S_CLOSE" "$2")" --defaultno || return
+  [ -n "$OPEN_GAME" ] || ask=$S_CLOSE_ANY
+  [ "$OPEN" != yes ] || sure "$(say "$ask" "$2")" --defaultno || return
   m=$(printf '%s\n' "$1" | modes_of)
   box --infobox "$(say "$S_START" "$2")" 0 0
   out=$(root "$SET" play "$m" "$1"); rc=$?
   if [ $rc = 3 ]; then
     sure "$(say "$S_ASIS" "$(why "$out")")" || return
     out=$(root "$SET" play asis "$1"); rc=$?
+  elif [ -f "$MODES" ] && { [ $rc = 0 ] || [ $rc = 4 ]; }; then
+    # The game's settings carry the mode from now on.
+    drop_mode "$MODES" "$1" > "$MODES.new" && mv "$MODES.new" "$MODES"
   fi
   case $rc in
     0) put_mode "$LAST" "$m" "$1"; playing;;
@@ -226,9 +237,10 @@ root_open
 trap 'root "$GAMES_MODE" off $$ >/dev/null; printf "\033[?25h" >&9' EXIT
 while :; do
   root "$GAMES_MODE" watch $$ >/dev/null
-  folders=(); names=(); items=(); top=(); GAME=(); MODE=(); first=''; prev=$(last_game)
-  while IFS=$TAB read -r g n || [ -n "$g" ]; do
+  folders=(); names=(); items=(); top=(); GAME=(); MODE=(); first=''; prev=$(last_game); WRITTEN=''
+  while IFS=$TAB read -r g n m || [ -n "$g" ]; do
     [ -n "$n" ] || continue
+    [ -z "$m" ] || WRITTEN+=C$TAB$m$TAB$g$'\n'
     items+=("${#folders[@]}" "$n"); [ "$g" != "$prev" ] || first=${#folders[@]}
     folders+=("$g"); names+=("$n")
   done < <(root "$SET" list)

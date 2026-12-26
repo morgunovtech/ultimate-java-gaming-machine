@@ -2,7 +2,8 @@
 # j2me-set.sh — settings of J2ME Loader games. Runs ON THE PHONE as root; the only place where they are decided.
 # `scripts/games.sh install` puts it into /data/adb/j2me-menu; the menu and `games.sh set` both call it.
 #
-#   list                                       installed games: FOLDER <tab> name
+#   list                                       installed games: FOLDER <tab> name <tab> the mode its settings are in
+#                                              (classic or neo; empty when it has no settings yet)
 #   set [--neo|--classic] [--apply] [GAME...]  settings for the games named, or for all (dry-run unless --apply)
 #   play neo|classic GAME                      settings for one game, then start it; a game that is open is closed.
 #                                              Exit 3: the settings were not written, nothing was started;
@@ -144,7 +145,13 @@ list() {
   [ -d "$F" ] || die "J2ME Loader's folder is not there"
   # Two games of one name are told apart by their folders.
   games | names |
-    awk -F '\t' '{g[NR]=$1; t[NR]=$2; c[$2]++} END {for (i=1; i<=NR; i++) print g[i] "\t" (c[t[i]] > 1 && g[i] != t[i] ? t[i] " (" g[i] ")" : t[i])}' |
+    DIR="$F/configs" awk -F '\t' '
+    function mode(g,  f, l, m) {
+      f=ENVIRON["DIR"] "/" g "/config.json"; m=""
+      while ((getline l < f) > 0) {if (m == "") m="classic"; if (l ~ /"ScreenFilter" *: *true|"fragment" *: *"qin-/) m="neo"}
+      close(f); return m
+    }
+    {g[NR]=$1; t[NR]=$2; c[$2]++} END {for (i=1; i<=NR; i++) print g[i] "\t" (c[t[i]] > 1 && g[i] != t[i] ? t[i] " (" g[i] ")" : t[i]) "\t" mode(g[i])}' |
     sort -f -t "$TAB" -k2
 }
 
