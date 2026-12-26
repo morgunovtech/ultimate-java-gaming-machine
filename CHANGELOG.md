@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-26
+
 ### Changed
 - One OK starts a game. Its mode stands under the title of the list, and `*` or `#` changes
   it; every game keeps its own.
