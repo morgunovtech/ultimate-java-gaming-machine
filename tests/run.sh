@@ -22,9 +22,17 @@ echo save > "$J2ME_FILES/data/old/rms"; echo mine > "$J2ME_FILES/shaders/mine.fs
 before=$(jq -cS . "$J2ME_FILES/configs/old/config.json")
 sh scripts/j2me-set.sh set --neo --apply > "$T/out" && { echo "FAIL  a broken settings file was not reported"; F=1; }
 is "settings changed" "$(jq -r '"\(.ScreenWidth) \(.Shader.fragment)"' "$J2ME_FILES/configs/old/config.json")" "176 qin-smooth.fsh"
-modes() { sh scripts/j2me-set.sh list | cut -f1,3 | tr '\t\n' ' ,'; }
+modes() { sh scripts/j2me-set.sh list modes | cut -f1,3 | tr '\t\n' ' ,'; }
 is "list: the mode is what the settings say, none for a broken file" "$(modes)" "broken ,new neo,old neo,"
 sh scripts/j2me-set.sh set --classic --apply > /dev/null; is "list: classic after set --classic" "$(modes)" "broken ,new classic,old classic,"
+is "list: as before for a menu of an older release" "$(sh scripts/j2me-set.sh list | tr '\t\n' ' ,')" "broken broken,new new,old old,"
+sh scripts/j2me-set.sh mode old neo; is "mode: chosen in the menu, nothing is written to the game yet" "$(modes)$(jq .Shader "$J2ME_FILES/configs/old/config.json")" "broken ,new classic,old neo,null"
+sh scripts/j2me-set.sh set --classic > /dev/null; is "mode: a dry run changes nothing" "$(sh scripts/j2me-set.sh mode old)" neo
+sh scripts/j2me-set.sh set --classic --apply > /dev/null; is "mode: set from a computer later wins, also when the settings are the same" "$(sh scripts/j2me-set.sh mode old)" classic
+# A game that no script here has written: the settings tell.
+guess() { rm -rf "$J2ME_STATE/modes"; cp "$J2ME_FILES/configs/old/config.json" "$T/kept"; jq "$1" "$T/kept" > "$J2ME_FILES/configs/old/config.json"; sh scripts/j2me-set.sh mode old; cp "$T/kept" "$J2ME_FILES/configs/old/config.json"; }
+is "mode: read from the settings; a filter of the owner's own is not neoclassic" "$(guess .) $(guess '.ScreenFilter = true') $(guess '.Shader = {fragment: "qin-sharp.fsh"}') $(guess '.ScreenFilter = true | .Shader = {fragment: "mine.fsh"}')" "classic neo neo classic"
+sh scripts/j2me-set.sh set --classic --apply > /dev/null
 sh scripts/j2me-set.sh set --neo --apply > /dev/null
 sh scripts/j2me-set.sh undo > "$T/out" || { cat "$T/out"; F=1; }
 is "undo: the first settings are back" "$(jq -cS . "$J2ME_FILES/configs/old/config.json")" "$before"
@@ -32,6 +40,7 @@ is "undo: a game without earlier settings keeps its own, without our filter" "$(
 is "undo: only the owner's filter is left" "$(ls "$J2ME_FILES/shaders")" mine.fsh
 is "undo: our profile is gone, the changed one stays" "$(ls "$J2ME_FILES/templates")" Qin128x160
 is "undo: saves are not touched" "$(cat "$J2ME_FILES/data/old/rms")" save
+is "undo: no mode is remembered" "$([ -e "$J2ME_STATE/modes" ] || echo none)" none
 is "undo: an archive of the settings" "$(tar -tzf "$T"/sd/Documents/j2me-settings-*.tar.gz | grep -c 'configs/old/config.json$')" 1
 
 # --- undo when no game has settings yet: filters and profiles go all the same
@@ -75,6 +84,8 @@ is "wait: left with Home, ended at once" "$(left '0 200' '700 200' '700 200' '- 
 is "wait: left with Home, ended later" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '- 200' '- 200')" "away 0"
 is "wait: left with Home, then Termux was opened" "$(left '0 200' '700 200' '700 200' '700 200' '700 0' '700 0')" "menu 0"
 is "wait: Home, back into the game, ended there" "$(left '0 200' '700 200' '700 200' '700 200' '700 200' '700 200' '0 200' '- 0' '- 0')" "menu 0"
+is "wait: gone at the first look, the owner is on the home screen" "$(left '- 200' '- 200')" "away 0"
+is "wait: gone at the first look, Termux is on the screen" "$(left '- 0' '- 0')" "menu 0"
 is "wait: one game started another" "$(left '0 200' '- 0' '0 200' '- 0' '- 0')" "menu 0"
 
 # --- the emulator's reports. `pm` keeps what is off, one line for each part
@@ -97,7 +108,7 @@ cat > "$N/qin-root.sh" <<'C'
 SCREEN=screen; root_open() { :; }
 # As the real one: the answer has no newline at its end.
 root() { local o s; o=$(answer "$@"); s=$?; printf %s "$o"; return $s; }
-answer() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *"saves.sh list") printf 'saves-2026-01-02_030405.tar.gz\t1K\nsaves-2026-01-01_030405.tar.gz\t1K\n';; *"saves.sh games "*) printf 'g1\ng2\n';; *" list") printf 'g1\tGame\t%s\ng2\tIt\x27s two\t%s\n' $(cat "$N/modes");; *" wait") cat "$N/left";; *" open") cat "$N/open" 2>/dev/null; [ ! -e "$N/once" ] || rm -f "$N/open";; "set play "*) return "$(cat "$N/rc" 2>/dev/null || echo 0)";; esac; }
+answer() { echo "$*" >> "$N/log"; case "$*" in "-c "*) echo yes;; *"saves.sh list") printf 'saves-2026-01-02_030405.tar.gz\t1K\nsaves-2026-01-01_030405.tar.gz\t1K\n';; *"saves.sh games "*) printf 'g1\ng2\n';; *" list modes") printf 'g1\tGame\t%s\ng2\tIt\x27s two\t%s\n' $(cat "$N/modes");; "set mode g"[12]) awk -v i="${3#g}" '{print $i}' "$N/modes";; "set mode "*) awk -v i="${3#g}" -v m="$4" '{$i=m; print}' "$N/modes" > "$N/modes.new"; mv "$N/modes.new" "$N/modes";; *" wait") cat "$N/left";; *" open which") cat "$N/open" 2>/dev/null; [ ! -e "$N/once" ] || rm -f "$N/open";; "set play "*) return "$(cat "$N/rc" 2>/dev/null || echo 0)";; esac; }
 C
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "dialog $*" >> "$N/log"\n' > "$N/bin/dialog"
@@ -120,11 +131,9 @@ menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game in its own mo
 echo 1 > "$N/rc"; menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: a game that did not start does not become the last" "$(played)$(last)" "set play neo g2,neo g2,classic g1,"
 echo 4 > "$N/rc"; menu crash "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: nor does one that fell at once" "$(played)$(last)$(grep -c '^dialog.*error' "$N/log")" "set play neo g2,neo g2,classic g1,1"
 rm "$N/rc"
-menu menu "#4$DOWN*"$'\n'"$EXIT" > /dev/null; is "menu: # and * change the mode, and start nothing" "$(played)$(tr '\t\n' ' ,' < "$N/home/.config/j2me-menu/modes")" "set play classic g2,neo g1,"
-menu menu "#"$'\n'"$EXIT" > /dev/null; is "menu: a mode that was played is in the settings, not in the list of choices" "$(played)$(wc -c < "$N/home/.config/j2me-menu/modes" | tr -d ' ')" "set play neo g1,0"
-echo neo classic > "$N/modes"; menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: a mode set from a computer is kept, whatever was played before" "$(played)" "set play classic g2,"
-menu menu $'\n'"$EXIT" > /dev/null; is "menu: also for the last game" "$(played)" "set play neo g1,"; echo classic neo > "$N/modes"
-menu menu "$DOWN#$DOWN"$'\n' > /dev/null; is "menu: lines that are not games have no mode" "$([ -e "$N/home/.config/j2me-menu/modes" ] || echo none)" none
+menu menu "#4$DOWN*"$'\n'"$EXIT" > /dev/null; is "menu: # and * change the mode, and start nothing" "$(grep "^set mode g. " "$N/log" | tr '\n' ,)$(played)" "set mode g1 neo,set mode g2 classic,set play classic g2,"
+echo neo classic > "$N/modes"; menu menu $'\n'"$EXIT" > /dev/null; is "menu: a mode set from a computer is kept, whatever was played before" "$(played)" "set play neo g1,"; echo classic neo > "$N/modes"
+menu menu "$DOWN#$DOWN"$'\n' > /dev/null; is "menu: lines that are not games have no mode" "$(grep -c "^set mode" "$N/log")" 0
 printf 'yes\ng1\n' > "$N/open"
 menu menu "4"$'\n'"$EXIT" > /dev/null; is "menu: the open game is shown, not started anew" "$(played)" "set back,"
 menu menu "4$DOWN"$'\n'"$EXIT" > /dev/null; is "menu: another game asks first, and no is the answer at hand" "$(played)" "asked, no is first,set play neo g2,"
@@ -140,7 +149,8 @@ cat > "$W/front" <<'C'
           Intent { act=android.intent.action.MAIN dat=/storage/emulated/0/Android/data/ru.playsoftware.j2meloader/files/converted/Assassin's Creed II cmp=ru.playsoftware.j2meloader/javax.microedition.shell.MicroActivity (has extras) }
 C
 rm -rf "$W/proc/11"; mkdir "$W/proc/11"
-is "open: which game" "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin sh scripts/j2me-set.sh open | tr '\n' ,)" "yes,Assassin's Creed II,"
+is "open: which game" "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin sh scripts/j2me-set.sh open which | tr '\n' ,)" "yes,Assassin's Creed II,"
+is "open: a menu of an older release gets only yes" "$(PATH=$W/bin:$PATH J2ME_SYS=$W/bin sh scripts/j2me-set.sh open | tr '\n' ,)" "yes,"
 start() { printf '%s\n' "$@" > "$W/plan"; PATH=$W/bin:$PATH sleep; PATH=$W/bin:$PATH J2ME_SYS=$W/bin J2ME_PROC=$W/proc sh scripts/j2me-set.sh play asis old > /dev/null 2>&1; echo $?; }
 is "play: slow to appear, then stays" "$(start '- 0' '- 0' '900 0' '900 0' '0 200' '0 200' '0 200' '0 200' '0 200' '0 200' '0 200')" 0
 is "play: falls after two seconds" "$(start '- 0' '0 200' '0 200' '0 200' '0 200' '- 0' '- 0')" 4

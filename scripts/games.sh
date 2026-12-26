@@ -222,7 +222,7 @@ EOF
   printf '%s\n' "$got" | grep -v '^gone$'
   [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "automatic copies are off; those made stay in Documents/j2me-saves" || bad "automatic copies: $got"
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last $U/home/.config/j2me-menu/modes $U/home/.config/j2me-menu/dialogrc $U/home/.config/j2me-menu/dialogrc.list; rmdir $U/home/.shortcuts $U/home/.config/j2me-menu 2>/dev/null; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
+    [ "$(echo "rm -f $U/usr/bin/games $U/home/.shortcuts/$ICON $U/home/.config/j2me-menu/last $U/home/.config/j2me-menu/dialogrc $U/home/.config/j2me-menu/dialogrc.list; rmdir $U/home/.shortcuts $U/home/.config/j2me-menu 2>/dev/null; [ -e $U/usr/bin/games ] || echo gone" | termux)" = gone ] && ok "the menu is gone" || bad "the menu is still there"
   fi
   base_remove games qt
   echo "  J2ME Loader stays with your games and saves: removing it would remove them too."

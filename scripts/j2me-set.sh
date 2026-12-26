@@ -2,15 +2,17 @@
 # j2me-set.sh — settings of J2ME Loader games. Runs ON THE PHONE as root; the only place where they are decided.
 # `scripts/games.sh install` puts it into /data/adb/j2me-menu; the menu and `games.sh set` both call it.
 #
-#   list                                       installed games: FOLDER <tab> name <tab> the mode its settings are in
-#                                              (classic or neo; empty when it has no settings yet)
+#   list [modes]                               installed games: FOLDER <tab> name; with "modes" also <tab> neo or classic,
+#                                              empty for a game without settings
+#   mode GAME [neo|classic]                    the mode of a game | remember another one: it is written to the settings
+#                                              when the game is started. `set` and `play` remember theirs, the last one wins
 #   set [--neo|--classic] [--apply] [GAME...]  settings for the games named, or for all (dry-run unless --apply)
 #   play neo|classic GAME                      settings for one game, then start it; a game that is open is closed.
 #                                              Exit 3: the settings were not written, nothing was started;
 #                                              4: started, but it did not stay on the screen
 #   play asis GAME                             start it with the settings it has
-#   open                                       "yes" when a game is open (perhaps behind other windows); its folder on
-#                                              the next line, when Android tells it
+#   open [which]                               "yes" when a game is open (perhaps behind other windows); with "which" its
+#                                              folder on the next line, when Android tells it
 #   back | close                               show the game that is open | close it
 #   wait                                       until the open game is left. "menu": it ended on the screen (Termux is
 #                                              brought back), or Termux is on the screen; "away": it ended in the
@@ -141,19 +143,39 @@ names() {
 }
 title() { printf '%s\n' "$1" | names | cut -f2; }
 
+# with_modes — "FOLDER <tab> name" on stdin, the mode added. Remembered, or read from the settings of a game that no script
+# here has written: our filter, or the plain one without somebody else's.
+with_modes() {
+  DIR="$F/configs" KNOWN="$STATE/modes" awk -F '\t' '{
+    f=ENVIRON["KNOWN"] "/" $1; m=""; getline m < f; close(f)
+    if (m != "neo" && m != "classic") {
+      f=ENVIRON["DIR"] "/" $1 "/config.json"; t=""
+      while ((getline l < f) > 0) t=t l
+      close(f)
+      m=t == "" ? "" : t ~ /"fragment" *: *"qin-/ ? "neo" : t ~ /"fragment" *: *"[^"]/ ? "classic" : t ~ /"ScreenFilter" *: *true/ ? "neo" : "classic"
+    }
+    print $1 "\t" $2 "\t" m}'
+}
+
+mode_of() {
+  case ${1:-} in ''|*/*|.|..) die "not the name of a game: ${1:-}";; esac
+  case ${2:-} in
+    '') printf '%s\t\n' "$1" | with_modes | cut -f3;;
+    neo|classic) MODE=$2; APPLY=1; remember "$1";;
+    *) die "mode GAME [neo|classic]";;
+  esac
+}
+
 list() {
   [ -d "$F" ] || die "J2ME Loader's folder is not there"
   # Two games of one name are told apart by their folders.
   games | names |
-    DIR="$F/configs" awk -F '\t' '
-    function mode(g,  f, l, m) {
-      f=ENVIRON["DIR"] "/" g "/config.json"; m=""
-      while ((getline l < f) > 0) {if (m == "") m="classic"; if (l ~ /"ScreenFilter" *: *true|"fragment" *: *"qin-/) m="neo"}
-      close(f); return m
-    }
-    {g[NR]=$1; t[NR]=$2; c[$2]++} END {for (i=1; i<=NR; i++) print g[i] "\t" (c[t[i]] > 1 && g[i] != t[i] ? t[i] " (" g[i] ")" : t[i]) "\t" mode(g[i])}' |
-    sort -f -t "$TAB" -k2
+    awk -F '\t' '{g[NR]=$1; t[NR]=$2; c[$2]++} END {for (i=1; i<=NR; i++) print g[i] "\t" (c[t[i]] > 1 && g[i] != t[i] ? t[i] " (" g[i] ")" : t[i])}' |
+    sort -f -t "$TAB" -k2 | if [ "$1" = modes ]; then with_modes; else cat; fi
 }
+
+# remember GAME — the mode the settings were written in. The settings alone do not tell it: a game may have a filter of its own.
+remember() { [ $APPLY = 0 ] || [ -z "$MODE" ] || { mkdir -p "$STATE/modes" && printf '%s\n' "$MODE" > "$STATE/modes/$1"; }; }
 
 # one GAME — settings for one game.
 one() {
@@ -192,12 +214,12 @@ one() {
   fi
   edit "$src" "$T/want" "$f" > "$T/new" 2>"$T/err" && [ -s "$T/new" ] || { bad "$g — settings file not understood ($(head -1 "$T/err" | sed 's/.*): //')), left as is"; return; }
   changed="new settings"; [ -z "$old" ] || changed=$(diff_of "$old" "$T/new")
-  [ -n "$changed" ] || { ok "$g $size ($why)"; return; }
+  [ -n "$changed" ] || { remember "$g"; ok "$g $size ($why)"; return; }
   [ $APPLY = 1 ] || { echo "  would $g: $size ($why): $changed"; return; }
   [ -z "$old" ] || keep "$g" "$old" || { bad "$g — old settings not saved, left as is"; return; }
   # Written aside and moved in place: the emulator never meets half a file.
   if { [ -d "$F/configs" ] || { mkdir "$F/configs" && mine "$F/configs"; }; } && { [ -d "$c" ] || { mkdir "$c" && mine "$c"; }; } && cp "$T/new" "$c/.new" && cmp -s "$T/new" "$c/.new" && mine "$c/.new" && mv "$c/.new" "$c/config.json"
-  then ok "$g: $size ($why): $changed"; else rm -f "$c/.new"; [ -n "$old" ] || rmdir "$c" 2>/dev/null; bad "$g — not written"; fi
+  then remember "$g"; ok "$g: $size ($why): $changed"; else rm -f "$c/.new"; [ -n "$old" ] || rmdir "$c" 2>/dev/null; bad "$g — not written"; fi
 }
 
 ready() {
@@ -281,8 +303,11 @@ home_shown() {
 
 # Looks twice a second, with next to no work for the processor: the game needs it.
 wait_game() {
-  seen=no; off=0   # was the game on the screen; for how many looks it has not been since
+  # Was the game on the screen; for how many looks it has not been since. One that is gone at the first look ended
+  # while nobody looked, perhaps after Home: Termux is not called over that.
+  seen=no; off=2; any=no
   while p=$("$SYS/pidof" $P:midlet); do
+    [ $any = yes ] || { any=yes; off=0; }
     p=${p%% *}
     while [ -e "$PROC/$p" ]; do
       if shown "$p"; then seen=yes; off=0; else off=$((off+1)); fi
@@ -337,19 +362,21 @@ undo() {
     p="$F/templates/${t##*/}"
     ! cmp -s "$t/config.json" "$p/config.json" || { rm -f "$p/config.json"; rmdir "$p" 2>/dev/null; ok "profile ${t##*/} is gone"; }
   done
+  rm -rf "$STATE/modes"
   [ "$FAIL" = 0 ]
 }
 
 cmd=${1:-}; [ $# = 0 ] || shift
 case $cmd in
-  list) list;;
+  list) list "${1:-}";;
+  mode) mode_of "$@";;
   set) set_games "$@";;
   play) [ -n "${2:-}" ] || die "play neo|classic|asis GAME"; play "$1" "$2";;
-  open) is_open && { echo yes; which_open; };;
+  open) is_open && { echo yes; [ "${1:-}" != which ] || which_open; };;
   close) "$SYS/am" force-stop $P;;
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
   wait) w=$(wait_game); if crashed && [ "$w" = menu ]; then echo crash; else echo "$w"; fi;;
   reports) reports "${1:-}";;
   undo) undo;;
-  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | wait | reports off|on | undo";;
+  *) die "list [modes] | mode GAME [neo|classic] | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open [which] | back | close | wait | reports off|on | undo";;
 esac
