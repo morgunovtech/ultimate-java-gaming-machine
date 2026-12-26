@@ -58,14 +58,16 @@ it, nor on a second one.
 
 ## Playing
 
-Turn the phone on → **1 Games** (or `games` in Termux) → a game → a mode:
+Turn the phone on → **1 Games** (or `games` in Termux) → a game → OK. The mode of the
+game under the cursor stands below the title; `*` or `#` changes it:
 
 - **Classic** — full screen, upright, set for speed.
 - **Neoclassic** — the same with the stair-steps of drawn pictures rounded; 3D games get
   plain smoothing. It does not make games faster.
 
-The last game and its mode are remembered: OK twice goes on. Leave a game, and you are back
-in the list. In the list a digit goes to the next game that begins with a letter of that
+Every game keeps its mode. The first line of the list starts the last game again, or leads
+back to the one that is still open. Another game closes the open one, so the phone asks
+first. Leave a game, and you are back in the list. In the list a digit goes to the next game that begins with a letter of that
 key, left and right turn pages, 0 leads to the top, Back leaves. **Saved games** in the
 same menu makes a copy, or brings back one game or all of them.
 

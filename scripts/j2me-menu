@@ -8,15 +8,16 @@
 SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
 SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
 GAMES_MODE=${J2ME_MODE:-/data/adb/service.d/j2me-mode.sh}   # no pop-ups, no T9 in the list; given back at the end
-LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game last
+LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game that opened last
 TAB=$'\t'
 PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that the owner is in a game or in another app
 export LANG=${LANG:-en_US.UTF-8}
 
 # ---- Every word the user sees. %s is where a value goes.
-S_TITLE='Games'; S_BACK_TO='Back to the open game'; S_GO_ON='Continue: %s'; S_SAVES='Saved games'; S_EXIT='Exit'; S_BACK='Back'
-S_CLASSIC='Classic'; S_NEO='Neoclassic: smoother picture'; S_WAIT='One moment…'; S_START='Starting: %s'
+S_TITLE='Games'; S_BACK_TO='Back to the open game'; S_BACK_IN='Back to: %s'; S_GO_ON='Start again: %s'; S_SAVES='Saved games'; S_EXIT='Exit'; S_BACK='Back'
+S_CLASSIC='# Classic'; S_NEO='# Neoclassic'; S_LATER=', next time'; S_WAIT='One moment…'; S_START='Starting: %s'
 S_CLOSE='The open game will be closed. What was not saved in it is lost.\n\nStart %s?'
+S_CLOSE_ANY='A game is open, perhaps this very one. It will be closed, and what was not saved in it is lost.\n\nStart %s?'
 S_ASIS='The settings were not written:\n%s\n\nStart the game as it is?'; S_FAILED='The game did not start.\n%s'
 S_CRASHED='The game closed with an error.\nWhat was not saved in it is lost.'
 S_NONE='No games in J2ME Loader yet.'; S_ROOT='Termux has no root access.\nOpen Magisk, Superuser, press + and tick Termux.'
@@ -28,9 +29,10 @@ S_SURE='Bring back: %s\nCopy: %s\n\nThe present saves are replaced; they are cop
 S_OPEN='\n\nThe open game will be closed.'; S_RESTORED='Done. The saves are back.'; S_NOTRESTORED='Not brought back.\n%s'
 S_YES='Yes'; S_NO='No'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
-S_TITLE='Игры'; S_BACK_TO='Вернуться в открытую игру'; S_GO_ON='Продолжить: %s'; S_SAVES='Сохранения'; S_EXIT='Выход'; S_BACK='Назад'
-S_CLASSIC='Классика'; S_NEO='Неоклассика: картинка глаже'; S_WAIT='Минутку…'; S_START='Запускаю: %s'
+S_TITLE='Игры'; S_BACK_TO='Вернуться в открытую игру'; S_BACK_IN='Вернуться: %s'; S_GO_ON='Запустить снова: %s'; S_SAVES='Сохранения'; S_EXIT='Выход'; S_BACK='Назад'
+S_CLASSIC='# Классика'; S_NEO='# Неоклассика'; S_LATER=', со след. раза'; S_WAIT='Минутку…'; S_START='Запускаю: %s'
 S_CLOSE='Открытая игра закроется. Что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
+S_CLOSE_ANY='Какая-то игра уже открыта, возможно, эта же. Она закроется, и что в ней не сохранено, пропадёт.\n\nЗапустить %s?'
 S_ASIS='Настройки не записались:\n%s\n\nЗапустить игру как есть?'; S_FAILED='Игра не запустилась.\n%s'
 S_CRASHED='Игра закрылась с ошибкой.\nЧто в ней не сохранено, пропало.'
 S_NONE='В J2ME Loader пока нет игр.'; S_ROOT='У Termux нет прав root.\nОткройте Magisk, Superuser, нажмите + и отметьте Termux.'
@@ -74,8 +76,10 @@ ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
 exec 9>/dev/null; { exec 9>/dev/tty; } 2>/dev/null   # the list is drawn past $(...), which takes the answer
 # pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Up and down go line by line, left and right by pages, 0 to
 # the top. Leaving is a line of its own; the phone's Back, where it comes as Escape, does the same.
+# In the list of games GAME[i] and MODE[i] belong to line i: the mode stands under the title, and * or # changes it.
+GAME=(); MODE=()
 pick() {
-  local title=$1 want=$2 tags=() texts=() at=0 top=0 rows=0 cols=0 size='' now k rest i n out t left=${QIN_START_WAIT:-300}
+  local title=$1 want=$2 tags=() texts=() at=0 top=0 rows=0 cols=0 size='' now k rest i n out t m left=${QIN_START_WAIT:-300}
   shift 2
   trap "size=''" WINCH
   while [ $# -gt 0 ]; do [ "$1" != "$want" ] || at=${#tags[@]}; tags+=("$1"); texts+=("$2"); shift 2; done
@@ -87,7 +91,9 @@ pick() {
     ((at >= top)) || top=$at
     ((at < top+rows)) || top=$((at-rows+1))
     # One piece, drawn over itself: nothing blinks.
-    out=$'\033[0m\033[?25l\033[H\033[K\n  \033[1m'${title:0:cols}$'\033[0m\033[K\n\033[K\n'
+    case ${MODE[at]:-} in classic) m=$S_CLASSIC;; neo) m=$S_NEO;; *) m='';; esac
+    [ -z "$m" ] || [ "${GAME[at]}" != "$OPEN_GAME" ] || m=$m$S_LATER
+    out=$'\033[0m\033[?25l\033[H\033[K\n  \033[1m'${title:0:cols}$'\033[0m\033[K\n  '${m:0:cols}$'\033[K\n'
     for ((i=top; i<top+rows && i<n; i++)); do
       t=${texts[i]:0:cols}
       if ((i == at)); then out+=$' \033[7m '$t$' \033[0m\033[K\n'; else out+="  $t"$'\033[K\n'; fi
@@ -104,6 +110,10 @@ pick() {
       '') [ "$title" != "$S_TITLE" ] || printf '%s\033[J' "$out" > "$RC.list"
         printf '%s' "${tags[at]}"; return;;
       0) at=0;;
+      '*'|'#') [ -n "${MODE[at]:-}" ] || continue
+        m=neo; [ "${MODE[at]}" != neo ] || m=classic
+        root "$SET" mode "${GAME[at]}" $m >/dev/null || continue
+        for ((i=0; i<n; i++)); do [ "${GAME[i]:-}" != "${GAME[at]}" ] || MODE[i]=$m; done;;
       $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
         case $rest in
           '[A'|OA) at=$(((at+n-1)%n));; '[B'|OB) at=$(((at+1)%n));;
@@ -120,12 +130,16 @@ pick() {
 
 why() { printf '%s\n' "$1" | grep . | tail -1 | sed 's/^ *MISS *//'; }
 
+# What root() gives has no newline at its end, so `read` calls the last line a failure: every loop over it looks at that line too.
 last_game() { tail -1 "$LAST" 2>/dev/null | cut -f2; }
-last_mode() { { tail -1 "$LAST"; awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 == g' "$LAST" "$1"; } 2>/dev/null | tail -1 | cut -f1; }
-remember() {
-  mkdir -p "${LAST%/*}"
-  { [ ! -f "$LAST" ] || awk -F '\t' 'BEGIN {g=ARGV[2]; ARGC=2} $2 != g' "$LAST" "$2"; printf '%s\t%s\n' "$1" "$2"; } > "$LAST.new" && mv "$LAST.new" "$LAST"
+# A game without settings gets the mode of the newest one.
+newest_mode() { case $(tail -1 "$LAST" 2>/dev/null) in neo"$TAB"*) echo neo;; *) echo classic;; esac; }
+# put_last MODE FOLDER — one line for a game, the newest at the end.
+put_last() {
+  { [ ! -f "$LAST" ] || G=$2 awk -F '\t' '$2 != ENVIRON["G"]' "$LAST"; printf '%s\t%s\n' "$1" "$2"; } > "$LAST.new" && mv "$LAST.new" "$LAST"
 }
+# look_open — is a game open (OPEN), and which one (OPEN_GAME; empty when Android does not tell).
+look_open() { OPEN=$(root "$SET" open which); OPEN_GAME=''; case $OPEN in yes$'\n'*) OPEN_GAME=${OPEN#*$'\n'}; OPEN=yes;; esac; }
 
 # playing — the menu stays under the open game and comes back when the game is left. The list is drawn before that: it is
 # what the owner sees first. The screen turns again only when something else is on it: j2me-mode.sh looks after that.
@@ -140,26 +154,34 @@ playing() {
   esac
 }
 
-# launch FOLDER NAME — asks for the mode and starts the game; comes back when the game is left or was not started.
+# go_back — to the open game. It may have ended while the list was on the screen: then the list is drawn anew.
+go_back() { look_open; [ "$OPEN" = yes ] || return; root "$SET" back >/dev/null; playing; }
+
+# launch FOLDER NAME — starts the game in its mode; comes back when the game is left or was not started. A game that is
+# open is shown, not started anew. It becomes the last one only when it has stayed on the screen (exit 0 of `play`).
 launch() {
-  local m out rc
-  m=$(pick "$2" "$(last_mode "$1")" classic "$S_CLASSIC" neo "$S_NEO" back "$S_BACK") || return
-  [ "$m" != back ] || return
-  [ "$(root "$SET" open)" != yes ] || sure "$(say "$S_CLOSE" "$2")" || return
-  remember "$m" "$1"
+  local m out rc ask=$S_CLOSE
+  look_open
+  [ "$OPEN" != yes ] || [ "$OPEN_GAME" != "$1" ] || { go_back; return; }
+  [ -n "$OPEN_GAME" ] || ask=$S_CLOSE_ANY
+  [ "$OPEN" != yes ] || sure "$(say "$ask" "$2")" --defaultno || return
+  m=$(root "$SET" mode "$1"); case $m in neo|classic) ;; *) m=$(newest_mode);; esac
   box --infobox "$(say "$S_START" "$2")" 0 0
   out=$(root "$SET" play "$m" "$1"); rc=$?
   if [ $rc = 3 ]; then
     sure "$(say "$S_ASIS" "$(why "$out")")" || return
     out=$(root "$SET" play asis "$1"); rc=$?
   fi
-  [ $rc != 0 ] || { playing; return; }
-  tell "$(say "$S_FAILED" "$(why "$out")")"
+  case $rc in
+    0) put_last "$m" "$1"; playing;;
+    4) playing;;
+    *) tell "$(say "$S_FAILED" "$(why "$out")")";;
+  esac
 }
 
 restore() {
   local f g out items=() name note=''
-  while IFS=$TAB read -r f g; do
+  while IFS=$TAB read -r f g || [ -n "$f" ]; do
     [ -n "$g" ] || continue
     # saves-2026-12-24_181140.tar.gz → 24.12.2026 18:11
     [[ $f =~ ^saves-([0-9]+)-([0-9]+)-([0-9]+)_([0-9]{2})([0-9]{2}) ]] || continue
@@ -170,10 +192,10 @@ restore() {
   [ "$f" != / ] || return
   # No folder is called "/" or "*", so these two tags cannot be a game.
   local list=('*' "$S_ALL")
-  while IFS= read -r g; do list+=("$g" "$g"); done < <(root "$SAVES" games "$f")
+  while IFS= read -r g || [ -n "$g" ]; do list+=("$g" "$g"); done < <(root "$SAVES" games "$f")
   g=$(pick "$S_WHAT" '' "${list[@]}" / "$S_BACK") || return
   case $g in /) return;; '*') g=''; name=$S_ALL;; *) name=$g;; esac
-  OPEN=$(root "$SET" open); [ "$OPEN" != yes ] || note=$(say "$S_OPEN")
+  look_open; [ "$OPEN" != yes ] || note=$(say "$S_OPEN")
   sure "$(say "$S_SURE" "$name" "$f")$note" --defaultno || return
   box --infobox "$S_WAIT" 0 0
   [ "$OPEN" != yes ] || root "$SET" close >/dev/null
@@ -200,20 +222,27 @@ root_open
 trap 'root "$GAMES_MODE" off $$ >/dev/null; printf "\033[?25h" >&9' EXIT
 while :; do
   root "$GAMES_MODE" watch $$ >/dev/null
-  folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
-  while IFS=$TAB read -r g n; do
+  folders=(); names=(); modes=(); items=(); top=(); GAME=(); MODE=(); first=''; prev=$(last_game); new=$(newest_mode)
+  while IFS=$TAB read -r g n m || [ -n "$g" ]; do
     [ -n "$n" ] || continue
     items+=("${#folders[@]}" "$n"); [ "$g" != "$prev" ] || first=${#folders[@]}
-    folders+=("$g"); names+=("$n")
-  done < <(root "$SET" list)
+    folders+=("$g"); names+=("$n"); modes+=("${m:-$new}")
+  done < <(root "$SET" list modes)
   root "$SCREEN" upright >/dev/null   # every time: another Termux session that closed has let the screen turn again
   [ ${#folders[@]} -gt 0 ] || { tell "$S_NONE"; exit 0; }
-  OPEN=$(root "$SET" open)
-  [ "$OPEN" != yes ] || top+=(open "$S_BACK_TO")
-  [ -z "$first" ] || top+=(last "$(say "$S_GO_ON" "${names[first]}")")
+  look_open
+  if [ "$OPEN" = yes ]; then
+    t=$S_BACK_TO; m=''
+    for i in "${!folders[@]}"; do [ "${folders[i]}" != "$OPEN_GAME" ] || { t=$(say "$S_BACK_IN" "${names[i]}"); m=${modes[i]}; }; done
+    top+=(open "$t"); GAME+=("$OPEN_GAME"); MODE+=("$m")
+  fi
+  # The game that is open has a line already: "start again" next to it would be a second way to the same place.
+  [ -z "$first" ] || [ "$prev" = "$OPEN_GAME" ] || { top+=(last "$(say "$S_GO_ON" "${names[first]}")"); GAME+=("$prev"); MODE+=("${modes[first]}"); }
+  GAME+=('' '' "${folders[@]}"); MODE+=('' '' "${modes[@]}")   # saved games and exit have no mode
   k=$(pick "$S_TITLE" "${top[0]:-0}" "${top[@]}" saves "$S_SAVES" exit "$S_EXIT" "${items[@]}") || break
+  GAME=(); MODE=()
   case $k in
-    open) root "$SET" back >/dev/null; playing;;
+    open) go_back;;
     last) launch "${folders[first]}" "${names[first]}";;
     saves) saves;;
     exit) break;;

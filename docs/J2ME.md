@@ -46,8 +46,17 @@ not measured.
 Need for Speed Shift, 24 s of a race: 24.5 frames per second, half of the frames 33 ms
 apart, 40% 50 ms, 1.3% longer (88 ms at most). The phone was cool (28 °C). MediaTek's frame
 governor (FPSGO) had set itself a target of 23 frames for the game and kept the processor
-at 0.8–1.1 GHz of 1.8–2.0 most of the time. Whether the race is smoother without it was not
-tried: more speed would cost heat and charge.
+at 0.8–1.1 GHz of 1.8–2.0 most of the time.
+
+The race without FPSGO (`/sys/kernel/fpsgo/common/fpsgo_enable`), 2026-12-25: two races, on and
+off in turn within each, the other order in the second, four stretches of about 14 s for each.
+
+| FPSGO | Frames/s | Longer than 52 ms | Slow cores |
+|---|---|---|---|
+| on, as the phone has it | 25.4–29.4 | 20–36%, mean 27% | 0.8–1.2 GHz |
+| off | 28.9–29.9 | 11–16%, mean 14% | 1.3–1.4 GHz |
+
+The phone stayed at 32–33 °C. What it costs in charge was not measured, so nothing switches it off.
 
 The watcher of the games mode takes 2–2.5% of one core of eight, in the list and in a game.
 
@@ -64,11 +73,18 @@ Drawn games get the `qin-smooth` filter: a shader that rounds the steps of
 enlarged pixels. 3D games get the plain soft filter; they are known by the two
 usual 3D libraries (M3G and Mascot Capsule), so a game that draws 3D by itself
 counts as drawn. Frames and processor load
-did not change; the graphics chip went from 1% to 12–21%. If a shader file is
+did not change; the graphics chip went from 1% to 12–22%. If a shader file is
 missing or broken, the game runs with the ordinary picture. `qin-sharp` and
 `qin-lcd` can be picked in the emulator's own menu; both need the screen filter
 turned on in the game's settings. A game that needs another
 filter is named in the fourth column of `config/j2me-games.tsv`.
+
+Every screen pixel on a border of game pixels is divided there and mixed by area. The filter
+of 1.1.0 took the mean of four fixed points instead, and at 240 → 640 a stroke one game pixel
+wide came out 2.5 or 3 pixels wide, by its place. Measured in screenshots of Stalker 2D: 2.51 and
+3.01 before, 2.67 everywhere now, the slopes as smooth as they were. Bounce Tales, 12 s of rolling,
+twice each: 29.8 frames per second with both, the graphics chip 20% before and 22% now, at its
+lowest frequency.
 
 Tried and left out:
 
@@ -154,9 +170,12 @@ Long runs with the filter on, keys pressed all the time, charging over USB:
 | Duke Nukem Mobile 3D | 10 min | 30 | 37% | 31.0 → 30.5 °C |
 | Need for Speed Shift | 8 min, then the phone was unplugged | 22–30 | 71–102% | 30.5 → 30.7 °C |
 
-None of them closed, memory stayed between 38 and 61 MB. Not checked on
-the phone yet: that a game shows its progress after `saves restore` (the files come
-back unchanged), and a copy made by itself after a reboot (the script does start).
+None of them closed, memory stayed between 38 and 61 MB.
+
+Saves, 2026-12-25, on a second copy of Stalker 2D: a hero, a copy, a second hero, a copy.
+Each of the two copies was brought back, the first one twice: the game showed the heroes of
+that copy and loaded them, and the files of the other games stayed the same.
+After a reboot a new hero was saved and the game left: the phone made the copy by itself a minute later.
 
 What to know about builds and keys:
 
