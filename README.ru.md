@@ -109,8 +109,8 @@ git clone https://github.com/morgunovtech/ultimate-java-gaming-machine && ultima
 
 ### Стартовый экран
 
-После перезагрузки сам открывается Termux с коротким списком: игры, инструменты (если
-стоит toolkit), обычный Android, командная строка. Лаунчер не заменяется: «Домой» всегда
+После перезагрузки сам открывается Termux с коротким списком: игры, инструменты и пульт
+(если их поставил toolkit), обычный Android, командная строка. Лаунчер не заменяется: «Домой» всегда
 ведёт на него. Это тот же экран, что и в
 [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit/blob/main/README.ru.md#стартовый-экран).
 

@@ -109,9 +109,9 @@ meanwhile stays.
 
 ### The start screen
 
-After a reboot Termux opens by itself with a short list: games, tools (if the toolkit
-is installed), plain Android, the command line. The launcher is not replaced: Home always
-leads to it. It is the same screen as in
+After a reboot Termux opens by itself with a short list: games, tools and the remote (if
+the toolkit has installed them), plain Android, the command line. The launcher is not
+replaced: Home always leads to it. It is the same screen as in
 [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit#the-start-screen).
 
 ### Copies of saved games
