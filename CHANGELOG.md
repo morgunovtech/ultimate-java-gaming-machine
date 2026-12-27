@@ -4,6 +4,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-27
+
+### Changed
+- The start screen and the shared part of the installer are those of qin-f22pro-toolkit 2.4.0:
+  *Remote* is in the list when the toolkit has installed it.
+
+### Fixed
+- After qin-f22pro-toolkit 2.3.0 or 2.4.0 had been on the phone, its shared files were newer than
+  the ones here: with the toolkit taken off, `uninstall.sh` left them there and reported a
+  failure, and a start screen that had been removed could not be installed again from here.
+- The start screen fits above the T9 keyboard when Termux has no root.
+- Letters made smaller by an accidental pinch are big again after an install and, with root,
+  after a restart of the phone.
+
 ## [1.2.0] — 2026-12-26
 
 ### Changed
