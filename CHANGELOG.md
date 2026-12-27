@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.2.3] — 2026-12-27
+
+### Changed
+- The start screen and the shared part of the installer are those of qin-f22pro-toolkit 2.6.0:
+  *Wi-Fi router* is in the list when the toolkit has installed it.
+
 ## [1.2.2] — 2026-12-27
 
 ### Changed
