@@ -1,5 +1,9 @@
 # Ultimate Java Gaming Machine
 
+> **Moved.** Since version 3.0.0 this is a part of [qin-f22pro-toolkit](https://github.com/morgunovtech/qin-f22pro-toolkit):
+> [how to play and install](https://github.com/morgunovtech/qin-f22pro-toolkit/blob/main/docs/GAMES.md). For the games alone run `install.sh --games` there;
+> it renews what this repository has put on the phone, games and saves stay. Nothing changes here any more.
+
 Turn a **Duoqin Qin F22 Pro** (a cheap Android 12 phone with a keypad and a D-pad) into
 a console for **Java games of the 2000s**: one command installs the emulator, a games
 menu that needs no computer, settings that measured best for each game, and automatic
